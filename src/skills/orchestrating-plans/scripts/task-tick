@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Tick one task's checkboxes in an implementation plan in a single call:
+# locate the `### Task <ID>:` section (including its subordinate sub-task
+# sections) and flip every line-start `- [ ]` inside it to `- [x]`. It runs
+# no test command and touches no other part of the plan.
+#
+# Usage: task-tick [-C DIR] PLAN_FILE TASK_ID
+# -C DIR runs as if started in DIR, as in plan-workspace.
+#
+# Task-boundary lexer, shared with task-brief (keep the two in step): the
+# heading word is the English literal `Task`; the ID is letters and digits,
+# optionally dot-separated, containing at least one digit, and compared as
+# a whole string, so Task 1 cannot tick Task 12 or Task 1a. A deeper Task
+# heading whose ID extends the requested one with a letter or dot is a
+# sub-task and stays inside the section. A fenced-code state machine tracks
+# ``` open/close so checkbox lines inside code blocks are never flipped.
+#
+# Only checkboxes at the very start of a line flip: indented sub-items,
+# fenced lines, intro prose and tail sections stay untouched.
+#
+# The rewrite goes to a temp file in the plan's own directory and replaces
+# the plan with an atomic mv. When the requested task is not found, or
+# there is nothing left to tick, the plan is left byte-identical: exit 3
+# on not-found, exit 0 on an idempotent re-run.
+set -euo pipefail
+
+if [ "${1:-}" = "-C" ]; then
+  [ -d "${2:-}" ] || { echo "bad -C directory: ${2:-}" >&2; exit 2; }
+  cd "$2"
+  shift 2
+fi
+
+if [ $# -ne 2 ]; then
+  echo "usage: task-tick [-C DIR] PLAN_FILE TASK_ID" >&2
+  exit 2
+fi
+
+plan=$1
+n=$2
+
+case $plan in
+  http://*|https://*)
+    echo "task-tick only accepts a local plan file, got a URL: $plan" >&2
+    exit 2
+    ;;
+esac
+[ -f "$plan" ] || { echo "no such plan file: $plan" >&2; exit 2; }
+
+# Same-directory temp file so the final mv stays on one filesystem and is
+# atomic; the PID keeps concurrent runs from clobbering each other.
+tmp="$plan.tmp.$$"
+rc=0
+TASK_TICK_PLAN="$plan" awk -v n="$n" '
+  {
+    if (!infence && match($0, /^ ? ? ?(```+|~~~+)/)) {
+      lead = substr($0, 1, RLENGTH)
+      rest = substr($0, RLENGTH + 1)
+      sub(/^ +/, "", lead)
+      fc = substr(lead, 1, 1)
+      if (!(fc == "`" && index(rest, "`") > 0)) {
+        infence = 1
+        fchar = fc
+        flen = length(lead)
+        fence_line = NR
+        hidden = 0
+      }
+    } else if (infence && match($0, /^ ? ? ?(```+|~~~+)[ \t]*$/)) {
+      lead = $0
+      sub(/^ +/, "", lead)
+      sub(/[ \t]+$/, "", lead)
+      if (substr(lead, 1, 1) == fchar && length(lead) >= flen) {
+        infence = 0
+      }
+    }
+  }
+  infence && /^#+[ \t]+Task[ \t]/ { hidden = 1 }
+  !infence && /^#+[ \t]+Task[ \t]/ {
+    id = $0
+    sub(/^#+[ \t]+Task[ \t]+/, "", id)
+    if (match(id, /^[A-Za-z0-9]+(\.[A-Za-z0-9]+)*/) && substr(id, 1, RLENGTH) ~ /[0-9]/) {
+      id = substr(id, 1, RLENGTH)
+      match($0, /^#+/)
+      subtask = intask && RLENGTH > level && substr(id, 1, length(n)) == n \
+        && substr(id, length(n) + 1, 1) ~ /[A-Za-z.]/
+      if (!subtask) {
+        if (id == n) found = 1
+        intask = (id == n)
+        level = RLENGTH
+      }
+    }
+  }
+  intask && !infence && /^- \[ \]/ { sub(/^- \[ \]/, "- [x]"); changed = 1 }
+  { print }
+  END {
+    if (!found) {
+      if (infence && hidden)
+        print "task-tick: the code fence opened at line " fence_line " of " ENVIRON["TASK_TICK_PLAN"] " never closes, so no Task heading after it can be seen" | "cat >&2"
+      print "task-tick: task " n " not found in " ENVIRON["TASK_TICK_PLAN"] " (no heading matching \047Task " n "\047)" | "cat >&2"
+      exit 3
+    }
+  }
+' "$plan" > "$tmp" || rc=$?
+
+if [ "$rc" -ne 0 ]; then
+  rm -f "$tmp"
+  exit "$rc"
+fi
+
+# Nothing flipped (all boxes already ticked): keep the plan byte-identical.
+if cmp -s "$tmp" "$plan"; then
+  rm -f "$tmp"
+  echo "task-tick: task ${n} already ticked; plan unchanged"
+  exit 0
+fi
+
+mv -f "$tmp" "$plan"
+echo "ticked task ${n} in ${plan}"

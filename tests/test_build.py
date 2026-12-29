@@ -1,0 +1,254 @@
+"""Builder tests: seat-package builder — seats/orca/<id>/ holds skills only.
+
+Covers the real ``mortise/src/`` registry contract (roles-only schema, with
+skill checking disabled) and full-chain fixture compilation into Orca seat
+packages in temporary directories (with skill checking enabled). Fixture
+roots copy the real ``src/`` tree unchanged — every skill module already
+lives there, so all ``roles.json`` references resolve as-is. The plugin
+shells (four-host manifests, hooks, marketplaces, assets) are gone.
+"""
+
+import importlib.util
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+from _shared import ROLE_IDS
+
+MORTISE_ROOT = Path(__file__).resolve().parents[1]
+SRC_ROOT = MORTISE_ROOT / "src"
+
+_spec = importlib.util.spec_from_file_location(
+    "mortise_build", MORTISE_ROOT / "scripts" / "build.py"
+)
+build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build)
+
+
+def make_fixture_root(basedir: Path) -> Path:
+    """Build a self-contained fixture project root from the real ``src/``.
+
+    Copies the real ``src/`` tree as-is (harness templates and all skill
+    modules included), so every reference in ``roles.json`` resolves and
+    ``require_skills=True`` validation passes.
+    """
+    root = basedir / "proj"
+    shutil.copytree(SRC_ROOT, root / "src")
+    return root
+
+
+class BuildAndHarnessTests(unittest.TestCase):
+    def test_real_roles_json_declares_seven_valid_roles(self):
+        roles = build.load_config(MORTISE_ROOT)
+        build.validate_config(roles, MORTISE_ROOT, require_skills=False)
+        self.assertEqual([r["id"] for r in roles], list(ROLE_IDS))
+        for role in roles:
+            self.assertEqual(set(role), set(build.ROLE_FIELDS), role["id"])
+            self.assertIn("verification-before-completion", role["skills"])
+            self.assertNotIn("using-mortise", role["skills"])
+
+    def test_fixture_build_generates_seats_with_pinned_modes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            old_umask = os.umask(0)
+            try:
+                build.build_project(root)
+            finally:
+                os.umask(old_umask)
+            seats = root / "seats"
+            for d in [seats, *[p for p in seats.rglob("*") if p.is_dir()]]:
+                self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o755, str(d))
+            for f in [p for p in seats.rglob("*") if p.is_file()]:
+                self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o644, str(f))
+            self.assertEqual(
+                sorted(p.name for p in (seats / "orca").iterdir()), sorted(ROLE_IDS)
+            )
+            coord = seats / "orca" / "coordinator"
+            for rel in (
+                ".agents/skills/using-mortise/SKILL.md",
+                ".agents/skills/orchestrating-plans/references/role-roster.md",
+                ".agents/skills/viewing-ledger-board/board/serve.py",
+            ):
+                self.assertTrue((coord / rel).is_file(), f"coordinator missing {rel}")
+            for rid in ROLE_IDS:
+                seat = seats / "orca" / rid
+                self.assertEqual([p.name for p in seat.iterdir()], [".agents"], f"{rid} 岗位包顶层只能有 .agents/")
+            reviewer = seats / "orca" / "reviewer"
+            self.assertTrue((reviewer / ".agents/skills/reviewing-changes/SKILL.md").is_file())
+            self.assertFalse((reviewer / ".agents/skills/orchestrating-plans").exists())
+            self.assertFalse((reviewer / ".agents/skills/viewing-ledger-board").exists())
+            for rid in ROLE_IDS:
+                self.assertFalse(
+                    (seats / "orca" / rid / ".agents/skills/using-mortise/references").exists(),
+                    f"{rid} 不应再带 using-mortise/references/",
+                )
+            for legacy in build.LEGACY_PRODUCT_PATHS:
+                self.assertFalse((root / legacy).exists(), legacy)
+
+    def test_removing_role_atomically_purges_stale_seat_directory(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root)
+            self.assertTrue((root / "seats/orca/auditor").is_dir())
+            doc = {"roles": [r for r in build.load_config(root) if r["id"] != "auditor"]}
+            (root / "src/roles.json").write_text(
+                json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            build.build_project(root)
+            self.assertFalse((root / "seats/orca/auditor").exists())
+            self.assertTrue((root / "seats/orca/reviewer").is_dir())
+
+    def test_check_detects_byte_drift_stray_files_caches_and_legacy_products(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root)
+            self.assertEqual(build.check_project(root), [])
+
+            charter = root / "seats/orca/coordinator/.agents/skills/using-mortise/SKILL.md"
+            charter.write_bytes(charter.read_bytes() + b"drift\n")
+            self.assertTrue(any("using-mortise/SKILL.md" in i for i in build.check_project(root)))
+            build.build_project(root)
+            self.assertEqual(build.check_project(root), [])
+
+            stray = root / "seats/orca/reviewer/.agents/skills/verification-before-completion"
+            (stray / "EXTRA.md").write_text("stray\n", encoding="utf-8")
+            self.assertTrue(any("EXTRA.md" in i for i in build.check_project(root)))
+            cli = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"), "--root", str(root), "--check"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+            self.assertIn("EXTRA.md", cli.stderr)
+
+            # 生成物域以外的字节码缓存不算漂移，seats/ 里的算。
+            build.build_project(root)
+            for rel in ("tests/__pycache__", "scripts/__pycache__"):
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            self.assertEqual(build.check_project(root), [])
+            cache = root / "seats/orca/reviewer/.agents/skills/verification-before-completion/__pycache__"
+            cache.mkdir(parents=True)
+            (cache / "bad.pyc").write_bytes(b"pyc")
+            cache_issues = build.check_project(root)
+            self.assertTrue(any("漂移(字节码缓存)" in i for i in cache_issues), cache_issues)
+            self.assertTrue(any("bad.pyc" in i for i in cache_issues), cache_issues)
+
+            # 多余空目录、跨岗位目录软链、文件软链、文件权限漂移、旧产物悬空软链都要报。
+            build.build_project(root)
+            empty_dir = root / "seats/orca/reviewer/.agents/skills/extra-empty"
+            empty_dir.mkdir(mode=0o755)
+            empty_dir.chmod(0o755)
+            self.assertTrue(any("多余(目录)" in i and "extra-empty" in i for i in build.check_project(root)))
+            empty_dir.rmdir()
+
+            cross_link = root / "seats/orca/reviewer/.agents/skills/orchestrating-plans"
+            cross_link.symlink_to("../../coordinator/.agents/skills/orchestrating-plans")
+            self.assertTrue(any("漂移(符号链接)" in i and "orchestrating-plans" in i for i in build.check_project(root)))
+            cross_link.unlink()
+
+            target_file = root / "seats/orca/reviewer/.agents/skills/using-mortise/SKILL.md"
+            external_copy = root / "external-copy.md"
+            external_copy.write_bytes(target_file.read_bytes())
+            target_file.unlink()
+            target_file.symlink_to(external_copy)
+            self.assertTrue(any("漂移(符号链接)" in i and "using-mortise/SKILL.md" in i for i in build.check_project(root)))
+            external_copy.unlink()
+
+            build.build_project(root)
+            (root / "seats/orca/reviewer/.agents/skills/using-mortise/SKILL.md").chmod(0o755)
+            self.assertTrue(any("漂移(文件权限)" in i for i in build.check_project(root)))
+
+            # 旧产物目录（含悬空软链）、目录权限漂移，都要报。
+            build.build_project(root)
+            (root / "roles").symlink_to("nonexistent-legacy-target")
+            self.assertTrue(any("多余(旧产物)" in i and "roles" in i for i in build.check_project(root)))
+            (root / "roles").unlink()
+            (root / "seats/orca/reviewer/.agents/skills").chmod(0o777)
+            self.assertTrue(any("目录权限" in i for i in build.check_project(root)))
+            build.build_project(root)
+            self.assertEqual(build.check_project(root), [])
+
+    def test_build_project_rolls_back_on_swap_failure_and_handles_dangling_symlink(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root)
+            self.assertEqual(build.check_project(root), [])
+
+            orig_rename = Path.rename
+            calls = {"n": 0}
+
+            def failing_second_rename(self_path, target):
+                calls["n"] += 1
+                if calls["n"] == 2:
+                    raise OSError("simulated swap failure")
+                return orig_rename(self_path, target)
+
+            Path.rename = failing_second_rename
+            try:
+                with self.assertRaises(OSError):
+                    build.build_project(root)
+            finally:
+                Path.rename = orig_rename
+            # 回滚后原有 seats/ 必须完好无损。
+            self.assertEqual(build.check_project(root), [])
+
+            # seats 为悬空软链时也能正常替换重建。
+            shutil.rmtree(root / "seats")
+            (root / "seats").symlink_to("nonexistent-seats-target")
+            build.build_project(root)
+            self.assertFalse((root / "seats").is_symlink())
+            self.assertEqual(build.check_project(root), [])
+
+    def test_schema_rejects_unknown_fields_missing_fields_and_bad_frontmatter(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            roles = build.load_config(root)
+
+            for field in (
+                "includeBoard",
+                "capabilities",
+                "suggestedPrompts",
+                "keywords",
+                "gitRule",
+                "injectRoster",
+            ):
+                bad = dict(roles[2])
+                bad[field] = []
+                with self.assertRaises(ValueError) as ctx:
+                    build.validate_config(roles[:2] + [bad], root, require_skills=False)
+                self.assertIn(field, str(ctx.exception))
+            missing = {k: v for k, v in roles[2].items() if k != "boundaries"}
+            with self.assertRaises(ValueError) as ctx:
+                build.validate_config(roles[:2] + [missing], root, require_skills=False)
+            self.assertIn("boundaries", str(ctx.exception))
+
+            for bad_desc in ("长" * 161, None, 123, ["a"], "", "   "):
+                bad_role = dict(roles[1])
+                bad_role["description"] = bad_desc
+                with self.assertRaises(ValueError) as ctx:
+                    build.validate_config([roles[0], bad_role], root, require_skills=False)
+                self.assertIn("description", str(ctx.exception))
+            bad = dict(roles[2])
+            bad["skills"] = ["no-such-skill"]
+            with self.assertRaises(ValueError) as ctx:
+                build.validate_config(roles[:2] + [bad], root, require_skills=True)
+            self.assertIn("no-such-skill", str(ctx.exception))
+
+            skill_md = root / "src/skills/brainstorming/SKILL.md"
+            skill_md.write_text(
+                "---\nname: brainstorming\ndescription: 帮你做头脑风暴\n---\n", encoding="utf-8"
+            )
+            with self.assertRaises(ValueError) as ctx:
+                build.validate_config(roles, root, require_skills=True)
+            self.assertIn("何时使用：", str(ctx.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

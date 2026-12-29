@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>需求看板</title>
+<style>
+:root {
+  --line: #d9dce1;
+  --muted: #6b7280;
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --ink: #1f2328;
+  --accent: #1f4f8f;
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.6 -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+}
+header, #banner, #filters, #wall, footer { max-width: 1160px; margin-left: auto; margin-right: auto; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-size: 18px; margin: 0; }
+#count { color: var(--muted); }
+button {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 2px 12px;
+  cursor: pointer;
+}
+button:focus-visible, .chip:focus-visible, summary:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#refresh { margin-left: auto; }
+#refresh:hover, button:hover { border-color: var(--accent); }
+#banner { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; }
+#banner.err  { background: #fdeceb; color: #8f1d18; border: 1px solid #f2c4c1; }
+#banner.info { background: #eef3fb; color: #274a7d; border: 1px solid #cfdcf0; }
+#filters {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fhead { display: flex; align-items: baseline; gap: 12px; }
+.fhead span { color: var(--muted); font-size: 13px; }
+.fhead button { margin-left: auto; font-size: 12px; }
+.fgroup { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.flabel { color: var(--muted); min-width: 3.5em; font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border-radius: 999px; padding: 1px 12px; font-size: 13px; }
+.chip[aria-pressed="true"]  { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip[aria-pressed="false"] { color: var(--muted); }
+#wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.card > summary {
+  position: relative;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary::after {
+  content: "▸";
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.card[open] > summary::after { transform: rotate(90deg); }
+.fname { font-weight: 600; font-size: 15px; word-break: break-all; padding-right: 18px; }
+.fdate { color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 13px; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pill { border-radius: 999px; padding: 1px 10px; font-size: 12px; white-space: nowrap; }
+.st-live { background: #e8f0fe; color: #1a4f9c; }
+.st-done { background: #e6f4ea; color: #1e7e34; }
+.st-hold { background: #fdf3df; color: #8a6116; }
+.st-drop { background: #f1f2f4; color: #5b6470; }
+.prio { font-weight: 600; font-size: 12px; padding: 1px 7px; border-radius: 4px; }
+.prio.p0 { color: #fff; background: #b3261e; }
+.prio.p1 { color: #8f1d18; background: #fbe9e7; }
+.prio.p2 { color: #444; background: #eef0f2; }
+.prio.p3 { color: #5b6470; background: #f6f7f8; }
+.prio.p4 { color: #8a919c; background: #fafafa; border: 1px solid var(--line); }
+.type { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; }
+.xy { font-family: var(--mono); font-size: 12px; color: #1a4f9c; background: #eef3fb; border-radius: 4px; padding: 1px 7px; }
+.xy.xy-done { color: #1e7e34; background: #e6f4ea; }
+.id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.last { font-size: 13px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.last-label { color: var(--muted); font-size: 12px; }
+time.ts { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.muted { color: var(--muted); }
+.body { border-top: 1px dashed var(--line); padding: 10px 14px 14px; }
+.body h3 { margin: 8px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.timeline li { font-size: 13px; }
+.links { display: flex; gap: 14px; margin: 0; flex-wrap: wrap; }
+.links a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid #b9cbe8;
+  font-size: 13px;
+  font-family: var(--mono);
+}
+.links a:hover { border-bottom-color: var(--accent); }
+.none { color: var(--muted); grid-column: 1 / -1; text-align: center; padding: 30px 0; }
+footer { margin-top: 14px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>需求看板</h1>
+  <span id="count">加载中…</span>
+  <button id="refresh" type="button">刷新</button>
+</header>
+<div id="banner" hidden></div>
+<section id="filters" hidden></section>
+<main id="wall" aria-live="polite"></main>
+<footer>只读看板 · 排序：最近事件时间倒序 · 数据来自 /api/requirements.json</footer>
+<script>
+'use strict';
+
+/* ---------- 卡片 schema 冻结的固定取值（tracking-requirements / serve.py 同源） ---------- */
+var STATUSES = ['待梳理', '梳理中', '待排计划', '待开发', '开发中', '待交付', '已交付', '已搁置', '已废弃'];
+var STATUS_CLASS = { '已交付': 'st-done', '已搁置': 'st-hold', '已废弃': 'st-drop' }; // 其余九值均按活跃段着色
+var PRIORITIES = ['P0', 'P1', 'P2', 'P3', 'P4'];
+
+/* LOGIC-START */
+/* 纯函数区：无 DOM 依赖，可整段抽取做逻辑测试 */
+
+/* 最近一笔事件：按 ts 字典序取最大（同一秒取靠后者，即文件里的后写入行）；
+   events 缺失/为空/无有效 ts → null */
+function latestEvent(events) {
+  var list = Array.isArray(events) ? events : [];
+  var best = null;
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i] || {};
+    var ts = String(e.ts || '');
+    if (!ts) continue;
+    if (!best || ts >= String(best.ts || '')) best = e;
+  }
+  return best;
+}
+
+/* 三维筛选：卡片须同时落在状态、优先级、类型三个已选集合内 */
+function filterRows(rows, sel) {
+  return (Array.isArray(rows) ? rows : []).filter(function (r) {
+    return sel.status.indexOf(r.status) !== -1
+        && sel.priority.indexOf(r.priority) !== -1
+        && sel.type.indexOf(r.type) !== -1;
+  });
+}
+
+/* 默认排序：最近事件时间倒序（ts 为 YYYY-MM-DD HH:MM:SS，字典序即时间序）；
+   无事件卡排最后；同秒并列按夹名升序（日期前缀 → 建档序）保证确定性 */
+function sortRows(rows) {
+  return rows.slice().sort(function (a, b) {
+    var ea = latestEvent(a.events), eb = latestEvent(b.events);
+    var ta = ea ? String(ea.ts) : '', tb = eb ? String(eb.ts) : '';
+    if (ta !== tb) return ta < tb ? 1 : -1;
+    if (a.folder !== b.folder) return String(a.folder) < String(b.folder) ? -1 : 1;
+    return 0;
+  });
+}
+
+// 产物条目判型（文法三态,判定顺序与 requirement-track 同源）:
+// 裸 http(s) URL 原样外链;「标签:URL」取首个冒号后是 http(s):// 的冒号切分,
+// 显示标签、外链;其余一律本地链——逐段 encodeURIComponent,伪 scheme
+// (javascript: 等)被 /docs/mortise/ 路径前缀中和,不会执行。
+function artifactSpec(entry, folder) {
+  if (/^https?:\/\//.test(entry)) {
+    return {text: entry, href: entry, external: true};
+  }
+  var m = entry.match(/^(.+?):(?=https?:\/\/)/);
+  if (m) {
+    return {text: m[1], href: entry.slice(m[0].length), external: true};
+  }
+  return {text: entry, external: false,
+          href: '/docs/mortise/' + encodeURIComponent(folder) + '/' +
+                entry.split('/').map(encodeURIComponent).join('/')};
+}
+
+// 档案文件组:卡片夹根三件套(README 卡片、spec 设计稿、plan 实施计划)。
+function archiveFiles() {
+  return ['README.md', 'spec.md', 'plan.md'];
+}
+
+/* LOGIC-END */
+
+/* ---------- 页面状态 ---------- */
+var data = [];
+var sel = { status: STATUSES.slice(), priority: PRIORITIES.slice(), type: [] };
+var known = { status: STATUSES.slice(), priority: PRIORITIES.slice(), type: [] }; // 已出现过的取值（刷新不重选用户已取消项，新值自动选中）
+
+/* ---------- DOM 工具（数据一律走 textContent，杜绝卡片内容注入 HTML） ---------- */
+function el(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+/* ---------- 筛选器 ---------- */
+/* 取值清单 = schema 固定值 ∪ 数据中出现值 ∪ 当前仍选中值（保持用户选择可见）；
+   数据里冒出的新值自动加入选中集，卡片不会因取值不在清单里而消失 */
+function dimensionValues(dim, fixed) {
+  var out = fixed.slice();
+  function add(v) {
+    if (out.indexOf(v) === -1) out.push(v);
+  }
+  data.forEach(function (r) { add(r[dim]); });
+  sel[dim].forEach(add);
+  return out;
+}
+
+function chipButton(dim, value) {
+  var b = el('button', 'chip', value);
+  b.type = 'button';
+  b.dataset.dim = dim;
+  b.dataset.val = value;
+  b.setAttribute('aria-pressed', sel[dim].indexOf(value) !== -1 ? 'true' : 'false');
+  return b;
+}
+
+function buildFilters() {
+  var box = document.getElementById('filters');
+  box.textContent = '';
+  var head = el('div', 'fhead');
+  head.appendChild(el('span', null, '筛选（点选收起/放出，须三项同时命中）'));
+  var reset = el('button', null, '全选');
+  reset.type = 'button';
+  reset.id = 'reset';
+  reset.addEventListener('click', function () {
+    sel.status = dimensionValues('status', STATUSES).slice();
+    sel.priority = dimensionValues('priority', PRIORITIES).slice();
+    sel.type = dimensionValues('type', []).slice();
+    buildFilters();
+    render();
+  });
+  head.appendChild(reset);
+  box.appendChild(head);
+
+  var groups = [
+    ['状态', 'status', dimensionValues('status', STATUSES)],
+    ['优先级', 'priority', dimensionValues('priority', PRIORITIES)],
+    ['类型', 'type', dimensionValues('type', [])]
+  ];
+  groups.forEach(function (g) {
+    var row = el('div', 'fgroup');
+    row.appendChild(el('span', 'flabel', g[0]));
+    var chips = el('div', 'chips');
+    g[2].forEach(function (v) {
+      if (known[g[1]].indexOf(v) === -1) { // 新取值自动选中
+        sel[g[1]].push(v);
+        known[g[1]].push(v);
+      }
+      chips.appendChild(chipButton(g[1], v));
+    });
+    row.appendChild(chips);
+    box.appendChild(row);
+  });
+  box.hidden = false;
+}
+
+/* 筛选点击委托：挂在持久的 #filters 节上，buildFilters 重建子树不丢监听 */
+document.getElementById('filters').addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('button.chip') : null;
+  if (!b) return;
+  var dim = b.dataset.dim, val = b.dataset.val;
+  var at = sel[dim].indexOf(val);
+  if (at === -1) sel[dim].push(val); else sel[dim].splice(at, 1);
+  b.setAttribute('aria-pressed', at === -1 ? 'true' : 'false');
+  render();
+});
+
+/* ---------- 卡片 ---------- */
+function cardNode(r) {
+  var folder = String(r.folder || '');
+  var det = el('details', 'card');
+  det.dataset.folder = folder;
+
+  var sum = el('summary');
+  var fname = el('span', 'fname'); // 夹名（含日期前缀），日期段弱化
+  if (folder.length > 11 && folder.charAt(10) === '_') {
+    fname.appendChild(el('span', 'fdate', folder.slice(0, 10)));
+    fname.appendChild(document.createTextNode(folder.slice(10)));
+  } else {
+    fname.textContent = folder;
+  }
+  sum.appendChild(fname);
+
+  var badges = el('div', 'badges');
+  if (r.status) badges.appendChild(el('span', 'pill ' + (STATUS_CLASS[r.status] || 'st-live'), String(r.status)));
+  if (r.priority) {
+    var pr = String(r.priority);
+    badges.appendChild(el('span', 'prio' + (/^P[0-4]$/.test(pr) ? ' p' + pr.charAt(1) : ''), pr));
+  }
+  if (r.type) badges.appendChild(el('span', 'type', String(r.type)));
+  var total = Number(r.total) || 0, checked = Number(r.checked) || 0;
+  // x-y 仅活跃值+有翻勾数据显示（规格「活跃值有翻勾数据时附 x/y」）；
+  // STATUS_CLASS 键集恰为终态三值——终态不挂：已交付定义性全勾、已废弃挂勾选读来像仍在进行
+  if (total > 0 && !STATUS_CLASS[r.status]) {
+    var xy = el('span', 'xy' + (checked >= total ? ' xy-done' : ''), checked + '/' + total);
+    xy.title = 'plan 翻勾进度';
+    badges.appendChild(xy);
+  }
+  sum.appendChild(badges);
+
+  if (r.id) sum.appendChild(el('span', 'id', 'ID ' + String(r.id)));
+
+  var lastLine = el('div', 'last');
+  lastLine.appendChild(el('span', 'last-label', '最近'));
+  var last = latestEvent(r.events);
+  if (last) {
+    var t = el('time', 'ts', String(last.ts));
+    t.setAttribute('datetime', String(last.ts).replace(' ', 'T'));
+    lastLine.appendChild(t);
+    lastLine.appendChild(document.createTextNode(last.event ? ' ' + String(last.event) : ''));
+  } else {
+    lastLine.appendChild(el('span', 'muted', '（暂无记录）'));
+  }
+  sum.appendChild(lastLine);
+  det.appendChild(sum);
+
+  var body = el('div', 'body');
+  body.appendChild(el('h3', null, '变更记录'));
+  var ul = el('ul', 'timeline');
+  var evs = Array.isArray(r.events) ? r.events : [];
+  if (!evs.length) {
+    ul.appendChild(el('li', 'muted', '（暂无记录）'));
+  }
+  evs.forEach(function (e) {
+    var li = el('li');
+    var ts = el('time', 'ts', String((e && e.ts) || ''));
+    if (e && e.ts) ts.setAttribute('datetime', String(e.ts).replace(' ', 'T'));
+    li.appendChild(ts);
+    li.appendChild(document.createTextNode(e && e.event ? ' ' + String(e.event) : ''));
+    ul.appendChild(li);
+  });
+  body.appendChild(ul);
+
+  var arts = Array.isArray(r.artifacts) ? r.artifacts : [];
+  if (arts.length) {
+    body.appendChild(el('h3', null, '产物'));
+    var alinks = el('p', 'links');
+    arts.forEach(function (entry) {
+      var spec = artifactSpec(String(entry), folder);
+      var a = el('a', null, spec.text);
+      a.href = spec.href;
+      if (spec.external) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      }
+      alinks.appendChild(a);
+    });
+    body.appendChild(alinks);
+  }
+
+  body.appendChild(el('h3', null, '档案文件'));
+  var links = el('p', 'links');
+  archiveFiles().forEach(function (f) {
+    var a = el('a', null, f);
+    a.href = '/docs/mortise/' + encodeURIComponent(folder) + '/' + f;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    links.appendChild(a);
+  });
+  body.appendChild(links);
+  det.appendChild(body);
+  return det;
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  var wall = document.getElementById('wall');
+  var openSeen = {}; // 筛选重排后保住已展开的卡片
+  Array.prototype.forEach.call(wall.querySelectorAll('details.card[open]'), function (d) {
+    openSeen[d.dataset.folder] = true;
+  });
+  var rows = sortRows(filterRows(data, sel));
+  wall.textContent = '';
+  if (!rows.length) {
+    wall.appendChild(el('p', 'none', '无匹配卡片——试试「全选」放宽筛选。'));
+  } else {
+    rows.forEach(function (r) {
+      var d = cardNode(r);
+      if (openSeen[d.dataset.folder]) d.open = true;
+      wall.appendChild(d);
+    });
+  }
+  document.getElementById('count').textContent = '显示 ' + rows.length + ' / 共 ' + data.length + ' 条';
+}
+
+/* ---------- 数据加载 ---------- */
+function showBanner(msg, isErr) {
+  var b = document.getElementById('banner');
+  b.textContent = msg;
+  b.className = isErr ? 'err' : 'info';
+  b.hidden = false;
+}
+
+function hideBanner() {
+  var b = document.getElementById('banner');
+  b.hidden = true;
+  b.textContent = '';
+  b.className = '';
+}
+
+function load() {
+  fetch('/api/requirements.json').then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }).then(function (payload) {
+    data = payload && Array.isArray(payload.requirements) ? payload.requirements : [];
+    if (!data.length) {
+      document.getElementById('filters').hidden = true;
+      document.getElementById('wall').textContent = '';
+      document.getElementById('count').textContent = '共 0 条';
+      showBanner('docs/mortise/ 下暂无需求档案（建档后点「刷新」）。', false);
+      return;
+    }
+    hideBanner();
+    buildFilters();
+    render();
+  }).catch(function (err) {
+    document.getElementById('count').textContent = '加载失败';
+    showBanner('加载失败：' + (err && err.message ? err.message : String(err))
+      + '——确认在仓库根运行 serve.py 后点「刷新」重试。', true);
+  });
+}
+
+document.getElementById('refresh').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

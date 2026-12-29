@@ -1,0 +1,430 @@
+#!/usr/bin/env bash
+# requirement-track —— 需求卡片「状态 × 事件对照表」的可执行形态
+# （docs/mortise/ 档案目录与冻结卡片 schema 的唯一写入口）。
+#
+# 用法:
+#   requirement-track init <YYYY-MM-DD_需求名>
+#       在仓库根建档：建 docs/mortise/<夹名>/（README.md 卡片 + assets/），
+#       ID 取建档时刻真实时钟（YYYYMMDDHHMMSS），stdout 打印 folder<TAB>id。
+#       必须在仓库根运行；夹已存在则失败。
+#   requirement-track <需求夹路径|14位ID> <事件>
+#       定位卡片、按映射翻状态并追加事件行，stdout 打印 status:<新状态>。
+#
+# 事件（状态九值映射）:
+#   梳理开始→梳理中    设计定稿→待排计划    计划就绪→待开发
+#   进开发→开发中      待交付→待交付        交付→已交付
+#   挂起→已搁置        废弃→已废弃          恢复→按产物判定
+#   改名:<新名称段>    优先级:<P0-P4>       产物:<目标> / 产物-:<目标>
+#
+# 设计定稿/计划就绪自动挂载 spec.md/plan.md：夹根存在且未挂时同调用追加
+# 条目并成对记 产物:<文件名> 事件行；已挂或文件缺席只写流转事件本身。
+#
+# 卡片 schema（冻结；改动须同改四处：tracking-requirements 文档、本脚本、
+# viewing-ledger-board 技能目录下的 board/capabilities/requirements/capability.py
+# 解析、同目录 page.html 看板页）:
+#   # <YYYY-MM-DD>_<需求名>
+#
+#   - ID：<YYYYMMDDHHMMSS>
+#   - 类型：requirement
+#   - 状态：<九值之一>
+#   - 优先级：<P0-P4>
+#   - 产物：
+#     - <目标>            （本地相对路径|URL|标签:URL；有产物才有此节）
+#   - 变更记录：
+#     - <YYYY-MM-DD HH:MM:SS> <事件>
+#
+# 失败一律非零退出并写 stderr；写卡走临时文件原子替换，绝不部分写卡。
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'EOF'
+用法:
+  requirement-track init <YYYY-MM-DD_需求名>   建档（在仓库根运行）
+  requirement-track <需求夹路径|14位ID> <事件>     记一笔流转
+事件: 梳理开始 设计定稿 计划就绪 进开发 待交付 交付 挂起 废弃 恢复
+      改名:<新名称段>  优先级:<P0-P4>  产物:<目标>  产物-:<目标>
+EOF
+}
+
+die() {
+    printf 'requirement-track: %s\n' "$*" >&2
+    exit 1
+}
+
+is_valid_status() {
+    case $1 in
+    待梳理 | 梳理中 | 待排计划 | 待开发 | 开发中 | 待交付 | 已交付 | 已搁置 | 已废弃) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
+# parse_card <卡片路径>：校验卡片结构（字段齐全、取值合法）并提取
+# CARD_ID / CARD_STATUS。残缺卡片在此拒绝，保证后续绝不部分写卡。
+CARD_ID=''
+CARD_STATUS=''
+CARD_PRIORITY=''
+parse_card() {
+    local card=$1 line
+    local n_title=0 n_id=0 n_type=0 n_status=0 n_prio=0 n_log=0 n_event=0
+    while IFS= read -r line || [[ -n $line ]]; do
+        case $line in
+        '# '*) n_title=$((n_title + 1)) ;;
+        '- ID：'*) CARD_ID=${line#- ID：}; n_id=$((n_id + 1)) ;;
+        '- 类型：'*) n_type=$((n_type + 1)) ;;
+        '- 状态：'*) CARD_STATUS=${line#- 状态：}; n_status=$((n_status + 1)) ;;
+        '- 优先级：'*) CARD_PRIORITY=${line#- 优先级：}; n_prio=$((n_prio + 1)) ;;
+        '- 变更记录：'*) n_log=$((n_log + 1)) ;;
+        '  - '*) n_event=$((n_event + 1)) ;;
+        esac
+    done <"$card"
+    if ((n_title != 1)); then die "卡片缺标题行（或多行）: $card"; fi
+    if ((n_id != 1)); then die "卡片缺 ID 行（或多行）: $card"; fi
+    if ((n_type != 1)); then die "卡片缺 类型 行: $card"; fi
+    if ((n_status != 1)); then die "卡片缺 状态 行: $card"; fi
+    if ((n_prio != 1)); then die "卡片缺 优先级 行: $card"; fi
+    if ((n_log != 1)); then die "卡片缺 变更记录 行: $card"; fi
+    if ((n_event < 1)); then die "卡片变更记录为空（至少应有建档一行）: $card"; fi
+    if [[ ! $CARD_ID =~ ^[0-9]{14}$ ]]; then die "卡片 ID 非法（应 14 位数字）: $CARD_ID"; fi
+    if [[ ! $CARD_PRIORITY =~ ^P[0-4]$ ]]; then die "卡片优先级非法（应 P0-P4）: $CARD_PRIORITY"; fi
+    if ! is_valid_status "$CARD_STATUS"; then die "卡片状态值非法: $CARD_STATUS"; fi
+}
+
+CARD_PATH=''
+FOLDER=''
+
+# locate_by_id <14位ID>：扫 <仓库根>/docs/mortise/*/README.md 的 ID 行。
+# 0 命中与 >1 命中（ambiguous）都拒绝，绝不随机写一张。
+locate_by_id() {
+    local id=$1 repo f
+    repo=$(git rev-parse --show-toplevel 2>/dev/null) ||
+        die "按 ID 定位须在需求所在仓库内运行（当前目录不在 git 仓库: $PWD）"
+    local -a hits=()
+    if [[ -d "$repo/docs/mortise" ]]; then
+        while IFS= read -r -d '' f; do
+            if grep -Eq -- "- ID：${id}\$" "$f"; then hits+=("$f"); fi
+        done < <(find "$repo/docs/mortise" -mindepth 2 -maxdepth 2 -name README.md -print0 2>/dev/null)
+    fi
+    if ((${#hits[@]} == 0)); then
+        die "ID $id 没有命中任何卡片（扫描 $repo/docs/mortise/*/README.md）"
+    fi
+    if ((${#hits[@]} > 1)); then
+        die "ID $id 命中 ${#hits[@]} 张卡片（ambiguous），拒绝写入任何一张: ${hits[*]}"
+    fi
+    CARD_PATH=${hits[0]}
+    FOLDER=$(cd "$(dirname "$CARD_PATH")" && pwd -P)
+}
+
+locate_by_path() {
+    local target=$1
+    if [[ ! -d $target ]]; then die "需求夹不存在: $target"; fi
+    FOLDER=$(cd "$target" && pwd -P)
+    CARD_PATH=$FOLDER/README.md
+    if [[ ! -f $CARD_PATH ]]; then die "需求夹内没有卡片 README.md: $FOLDER"; fi
+}
+
+load_card() {
+    if [[ $1 =~ ^[0-9]{14}$ ]]; then
+        locate_by_id "$1"
+    else
+        locate_by_path "$1"
+    fi
+    parse_card "$CARD_PATH"
+}
+
+# judge_recovery <夹路径>：恢复状态按产物一次性判定（非持续推导）。
+# 梯子：无 spec.md→待梳理；有 spec 无 plan.md→待排计划；
+# plan 有未勾 checkbox→开发中；全勾→待交付；零 checkbox→开发中（空集不算全勾）。
+judge_recovery() {
+    local folder=$1 unchecked checked
+    if [[ ! -f "$folder/spec.md" ]]; then printf '待梳理'; return; fi
+    if [[ ! -f "$folder/plan.md" ]]; then printf '待排计划'; return; fi
+    unchecked=$(grep -Ec '^- \[ \]' "$folder/plan.md" 2>/dev/null) || true
+    checked=$(grep -Ec '^- \[x\]' "$folder/plan.md" 2>/dev/null) || true
+    unchecked=${unchecked:-0}
+    checked=${checked:-0}
+    if ((unchecked > 0)); then printf '开发中'; return; fi
+    if ((checked > 0)); then printf '待交付'; return; fi
+    printf '开发中'
+}
+
+# rewrite_card <新标题|''> <新状态|''> <新优先级|''> <事件行|''> <产物块|''>
+# 空串字段保持原样。产物块三态：''=原段一字不动；DEL=整段删除；否则=要写入的
+# 完整新段（首行 - 产物：，其余行「  - <条目>」，行间换行分隔），恰写在
+# 「- 变更记录：」之前（旧段整体替换）。事件行可内嵌换行一次写多行。
+# 新内容整体写进临时文件成功后才原子换回 ——
+# 中途失败只丢临时文件，原卡一字不动。
+rewrite_card() {
+    local new_title=$1 new_status=$2 new_prio=$3 event_line=$4 art=${5:-} tmp
+    tmp=$FOLDER/.README.md.tmp.$$
+    if ! cp -p "$CARD_PATH" "$tmp"; then die "无法暂存卡片副本: $tmp"; fi
+    if ! awk -v t="$new_title" -v s="$new_status" -v p="$new_prio" -v e="$event_line" -v a="$art" '
+        {
+            line = $0
+            if (t != "" && line ~ /^# /) line = t
+            if (s != "" && line ~ /^- 状态：/) line = s
+            if (p != "" && line ~ /^- 优先级：/) line = p
+            lines[NR] = line
+            if ($0 ~ /^  - /) last = NR
+            if ($0 ~ /^- 产物：$/) art_hdr = NR
+            if ($0 ~ /^- 变更记录：$/) log_line = NR
+            n = NR
+        }
+        END {
+            for (i = 1; i <= n; i++) {
+                if (a != "" && art_hdr != 0 && i >= art_hdr && i < log_line) continue
+                if (a != "" && a != "DEL" && emitted != 1 && log_line != 0 && i == log_line) {
+                    print a
+                    emitted = 1
+                }
+                print lines[i]
+                if (e != "" && i == last) print e
+            }
+        }' "$CARD_PATH" >"$tmp"; then
+        rm -f "$tmp"
+        die "写卡片失败: $CARD_PATH"
+    fi
+    mv -f "$tmp" "$CARD_PATH"
+}
+
+# read_artifacts：读 $CARD_PATH 现有产物条目，每行一条输出（去「  - 」前缀）；
+# 无产物段输出空。
+read_artifacts() {
+    awk '/^- 产物：$/{f = 1; next} /^- 变更记录：$/{f = 0} f && /^  - /{print substr($0, 5)}' "$CARD_PATH"
+}
+
+cmd_init() {
+    local name=$1 repo id ts card ds
+    shift
+    if (($# > 0)); then die "未知参数: $1（init 用法: init <YYYY-MM-DD_需求名>）"; fi
+    if [[ ! $name =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_.+$ ]]; then
+        die "夹名须为 YYYY-MM-DD_需求名: $name"
+    fi
+    ds=${name:0:10}
+    if ! python3 -c 'import datetime, sys; datetime.date.fromisoformat(sys.argv[1])' "$ds" >/dev/null 2>&1; then
+        die "日期段不是真实日历日期: $ds（夹名: $name）"
+    fi
+    if [[ $name =~ [[:space:][:cntrl:]] ]]; then
+        die "名称段不能含空白或控制字符: $name"
+    fi
+    if [[ $name == */* || $name == *\\* ]]; then die "夹名不能含路径分隔符: $name"; fi
+    repo=$(git rev-parse --show-toplevel 2>/dev/null) ||
+        die "init 须在需求仓库内运行（当前目录不在 git 仓库: $PWD）"
+    if [[ "$(pwd -P)" != "$repo" ]]; then
+        die "init 须在仓库根运行（当前目录: $(pwd -P)，仓库根: $repo）"
+    fi
+    if [[ -e "$repo/docs/mortise/$name" ]]; then die "需求夹已存在: docs/mortise/$name"; fi
+    mkdir -p "$repo/docs/mortise" || die "无法创建 docs/mortise/"
+    id=$(date '+%Y%m%d%H%M%S')
+    ts=$(date '+%Y-%m-%d %H:%M:%S')
+    mkdir "$repo/docs/mortise/$name" "$repo/docs/mortise/$name/assets" ||
+        die "无法创建需求夹: docs/mortise/$name"
+    card=$repo/docs/mortise/$name/README.md
+    {
+        printf '# %s\n\n' "$name"
+        printf -- '- ID：%s\n' "$id"
+        printf -- '- 类型：requirement\n'
+        printf -- '- 状态：待梳理\n'
+        printf -- '- 优先级：P2\n'
+        printf -- '- 变更记录：\n'
+        printf -- '  - %s 建档\n' "$ts"
+    } >"$card"
+    printf '%s\t%s\n' "$name" "$id"
+}
+
+cmd_priority() {
+    local target=$1 p=$2 ts
+    if [[ ! $p =~ ^P[0-4]$ ]]; then
+        die "优先级取值须为 P0-P4: 优先级:$p"
+    fi
+    load_card "$target"
+    ts=$(date '+%Y-%m-%d %H:%M:%S')
+    rewrite_card '' '' "- 优先级：$p" "  - $ts 优先级变更为 $p"
+    printf 'status:%s\n' "$CARD_STATUS"
+}
+
+# 改名：仅当状态 ∈ {待梳理,梳理中,待排计划,待开发,已交付,已废弃}
+# （开发中/待交付/已搁置一律拒绝——进度账本按路径定位，执行期与挂起期锁名）。
+# 日期段定后不动，只动名称段；走 git mv（夹尚未进 git 时退化为普通 mv），
+# 随后同步标题行并记事件行 改名：<旧名称段>→<新名称段>。
+cmd_rename() {
+    local target=$1 newname=$2 ts base old_name repo rel new_base
+    if [[ -z $newname ]]; then die "改名需要非空名称段: 改名:<新名称段>"; fi
+    if [[ $newname == */* || $newname == *\\* ]]; then die "名称段不能含路径分隔符: $newname"; fi
+    if [[ $newname =~ [[:space:][:cntrl:]] ]]; then
+        die "名称段不能含空白或控制字符: $newname"
+    fi
+    if [[ $newname == '.' || $newname == '..' ]]; then
+        die "名称段不能为 . 或 ..: $newname"
+    fi
+    load_card "$target"
+    case $CARD_STATUS in
+    待梳理 | 梳理中 | 待排计划 | 待开发 | 已交付 | 已废弃) ;;
+    *) die "当前状态「$CARD_STATUS」不允许改名（开发中/待交付/已搁置期间一律拒绝）" ;;
+    esac
+    base=${FOLDER##*/}
+    if [[ ! $base =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_.+$ ]]; then
+        die "夹名不符合 YYYY-MM-DD_需求名: $base"
+    fi
+    old_name=${base:11}
+    if [[ $newname == "$old_name" ]]; then die "新名称段与现名相同: $newname"; fi
+    new_base="${base:0:10}_${newname}"
+    if [[ -e "$(dirname "$FOLDER")/$new_base" ]]; then
+        die "目标夹已存在: docs/mortise/$new_base"
+    fi
+    repo=$(git -C "$FOLDER" rev-parse --show-toplevel 2>/dev/null) ||
+        die "改名需要需求所在 git 仓库: $FOLDER"
+    rel=${FOLDER#"$repo"/}
+    if git -C "$repo" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+        git -C "$repo" mv -- "$rel" "$(dirname "$rel")/$new_base"
+    else
+        # 夹尚未进 git：普通 mv 改名，入库时自然落在新路径。
+        mv "$FOLDER" "$(dirname "$FOLDER")/$new_base"
+    fi
+    FOLDER="$(dirname "$FOLDER")/$new_base"
+    CARD_PATH=$FOLDER/README.md
+    ts=$(date '+%Y-%m-%d %H:%M:%S')
+    rewrite_card "# $new_base" '' '' "  - $ts 改名：${old_name}→${newname}"
+    printf 'status:%s\n' "$CARD_STATUS"
+}
+
+# 产物命令：挂载/摘除一条产物。文法三态——http(s):// 开头为外部 URL 原样存；
+# 含「冒号后是 http(s)://」为带标签 URL 原样存；否则本地路径（相对夹根、
+# 无 .. 分量；add 须实际存在，del 幂等不查存在性——摘死链条目是正当场景）。
+# 实际增删同调用成对写事件行 产物:<目标> / 产物-:<目标>；幂等跳过按成功处理。
+cmd_artifact() {
+    local target=$1 op=$2 goal=$3 ts block entry found kind
+    if [[ -z $goal ]]; then die "产物目标不能为空"; fi
+    # 账本完整性:换行/回车/反斜杠会截断或伪造卡片行(awk -v 与事件行拼接都会解释),
+    # 一律拒绝——del 同拒,事件行 产物-:<目标> 一样经它落卡。
+    case $goal in
+    *$'\n'* | *$'\r'* | *\\*) die "产物目标不能含换行、回车或反斜杠: $goal" ;;
+    esac
+    kind=url
+    case $goal in
+    http://* | https://*) ;;
+    :http://* | :https://*) die "标签不能为空: $goal" ;;
+    *:http://* | *:https://*) ;;
+    *)
+        kind=path
+        if [[ $goal == /* ]]; then die "产物须为相对需求夹的路径: $goal"; fi
+        local IFS='/'
+        for entry in $goal; do
+            if [[ $entry == '..' ]]; then die "产物路径不能含 ..: $goal"; fi
+        done
+        ;;
+    esac
+    load_card "$target"
+    if [[ $op == add && $kind == path && ! -e "$FOLDER/$goal" ]]; then
+        die "产物目标不存在: $goal"
+    fi
+    local -a entries=()
+    while IFS= read -r entry; do
+        [[ -n $entry ]] && entries+=("$entry")
+    done < <(read_artifacts)
+    found=0
+    for entry in "${entries[@]}"; do
+        if [[ $entry == "$goal" ]]; then found=1; break; fi
+    done
+    if [[ $op == add && $found == 1 ]] || [[ $op == del && $found == 0 ]]; then
+        printf 'status:%s\n' "$CARD_STATUS"
+        return
+    fi
+    if [[ $op == add ]]; then
+        block='- 产物：'
+        for entry in "${entries[@]}"; do block+=$'\n  - '"$entry"; done
+        block+=$'\n  - '"$goal"
+    else
+        block='DEL'
+        for entry in "${entries[@]}"; do
+            [[ $entry == "$goal" ]] && continue
+            if [[ $block == 'DEL' ]]; then block='- 产物：'; fi
+            block+=$'\n  - '"$entry"
+        done
+    fi
+    ts=$(date '+%Y-%m-%d %H:%M:%S')
+    if [[ $op == add ]]; then
+        rewrite_card '' '' '' "  - $ts 产物:$goal" "$block"
+    else
+        rewrite_card '' '' '' "  - $ts 产物-:$goal" "$block"
+    fi
+    printf 'status:%s\n' "$CARD_STATUS"
+}
+
+cmd_event() {
+    local target=$1 event=$2 ts new_status
+    case $event in
+    改名:*) cmd_rename "$target" "${event#改名:}"; return ;;
+    改名：*) cmd_rename "$target" "${event#改名：}"; return ;;
+    优先级:*) cmd_priority "$target" "${event#优先级:}"; return ;;
+    优先级：*) cmd_priority "$target" "${event#优先级：}"; return ;;
+    产物:*) cmd_artifact "$target" add "${event#产物:}"; return ;;
+    产物：*) cmd_artifact "$target" add "${event#产物：}"; return ;;
+    产物-:*) cmd_artifact "$target" del "${event#产物-:}"; return ;;
+    产物-：*) cmd_artifact "$target" del "${event#产物-：}"; return ;;
+    esac
+    case $event in
+    梳理开始) new_status=梳理中 ;;
+    设计定稿) new_status=待排计划 ;;
+    计划就绪) new_status=待开发 ;;
+    进开发) new_status=开发中 ;;
+    待交付) new_status=待交付 ;;
+    交付) new_status=已交付 ;;
+    挂起) new_status=已搁置 ;;
+    废弃) new_status=已废弃 ;;
+    恢复) new_status='' ;;
+    *)
+        die "未知事件: $event（可用事件: 梳理开始 设计定稿 计划就绪 进开发 待交付 交付 挂起 废弃 恢复 改名:<新名称段> 优先级:<P0-P4> 产物:<目标> 产物-:<目标>）"
+        ;;
+    esac
+    load_card "$target"
+    if [[ $event == 恢复 ]]; then
+        new_status=$(judge_recovery "$FOLDER")
+    fi
+    ts=$(date '+%Y-%m-%d %H:%M:%S')
+    # 自动挂载：设计定稿→spec.md、计划就绪→plan.md。夹根存在且条目未挂时，
+    # 同一次重写追加条目并成对写 产物:<文件名> 事件行；已挂或文件缺席只写流转事件。
+    local goal='' art_block='' ev="  - $ts $event" entry
+    case $event in
+    设计定稿) goal=spec.md ;;
+    计划就绪) goal=plan.md ;;
+    esac
+    if [[ -n $goal && -f $FOLDER/$goal ]]; then
+        local listed=0
+        local -a arts=()
+        while IFS= read -r entry; do
+            [[ -n $entry ]] && arts+=("$entry")
+        done < <(read_artifacts)
+        for entry in "${arts[@]}"; do
+            if [[ $entry == "$goal" ]]; then listed=1; break; fi
+        done
+        if [[ $listed == 0 ]]; then
+            art_block='- 产物：'
+            for entry in "${arts[@]}"; do art_block+=$'\n  - '"$entry"; done
+            art_block+=$'\n  - '"$goal"
+            ev+=$'\n'"  - $ts 产物:$goal"
+        fi
+    fi
+    rewrite_card '' "- 状态：$new_status" '' "$ev" "$art_block"
+    printf 'status:%s\n' "$new_status"
+}
+
+main() {
+    if (($# == 0)); then
+        usage
+        exit 1
+    fi
+    if [[ $1 == init ]]; then
+        if (($# < 2)); then
+            usage
+            exit 1
+        fi
+        cmd_init "${@:2}"
+    elif (($# == 2)); then
+        cmd_event "$1" "$2"
+    else
+        usage
+        exit 1
+    fi
+}
+
+main "$@"

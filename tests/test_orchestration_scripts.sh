@@ -1,0 +1,819 @@
+#!/usr/bin/env bash
+# Tests for the Mortise plan-orchestration scripts: plan-repo, plan-workspace,
+# task-brief, task-tick, review-package.
+#
+# Each scenario runs against its own temporary Git repository (mktemp -d,
+# removed on exit) and pins exit codes and edge behavior from the spec,
+# with extra depth on the two review focuses:
+#   #1  --uncommitted snapshots must leave the real .git/index, HEAD and
+#       worktree byte-identical, with no temp-index or snapshots/ residue,
+#       and must exclude the .mortise/workspace/ drafts from the snapshot.
+#   #2  task-boundary lexing: exact task-ID matching (Task 1 vs Task 12 /
+#       Task 1a), fenced-code state machine, translated headings.
+#
+# All script invocations go through `bash <script>` so nothing depends on
+# exec bits (packaging extractors strip them).
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+MORTISE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SCRIPTS="$MORTISE_ROOT/src/skills/orchestrating-plans/scripts"
+
+FAILURES=0
+TEST_ROOT=""
+RC=0
+OUT=""
+
+pass() { echo "  [PASS] $1"; }
+fail() {
+    echo "  [FAIL] $1"
+    FAILURES=$((FAILURES + 1))
+    if [ $# -gt 1 ]; then echo "    $2"; fi
+}
+
+cleanup() {
+    if [ -n "$TEST_ROOT" ] && [ -d "$TEST_ROOT" ]; then
+        rm -rf "$TEST_ROOT"
+    fi
+}
+trap cleanup EXIT
+
+# Run a script from a working directory, capturing stdout+stderr into OUT
+# and the exit status into RC. Never relies on the exec bit.
+run() {
+    local dir=$1 script=$2
+    shift 2
+    RC=0
+    OUT=$(cd "$dir" && bash "$script" "$@" 2>&1) || RC=$?
+}
+
+# Same spelling of physical paths the scripts themselves print, so string
+# comparisons line up (git resolves symlinks; mktemp parents may be links).
+physical_path() {
+    (cd "$1" && if command -v cygpath >/dev/null 2>&1; then cygpath -m "$PWD"; else pwd; fi)
+}
+
+grep_ok() { # PATTERN FILE LABEL
+    if grep -q -- "$1" "$2"; then pass "$3"; else fail "$3" "pattern not found: $1"; fi
+}
+grep_no() { # PATTERN FILE LABEL
+    if grep -q -- "$1" "$2"; then fail "$3" "unexpected pattern present: $1"; else pass "$3"; fi
+}
+
+idx_path() { # absolute path of the repo's real index file
+    local p
+    p=$(cd "$REPO" && git rev-parse --git-path index)
+    case $p in
+        /*) ;;
+        *) p="$REPO/$p" ;;
+    esac
+    printf '%s\n' "$p"
+}
+sha_of() { sha256sum "$1" | cut -d' ' -f1; }
+line_of() { # REGEX  -> first matching line of OUT
+    printf '%s\n' "$OUT" | sed -n "s/$1/\\1/p" | head -n 1
+}
+
+main() {
+    echo "=== Mortise orchestration scripts ==="
+
+    # RED guard: every script must exist.
+    for s in plan-repo plan-workspace task-brief task-tick review-package; do
+        if [ -f "$SCRIPTS/$s" ]; then
+            pass "script exists: $s"
+        else
+            fail "script exists: $s" "missing file: $SCRIPTS/$s"
+        fi
+    done
+    if [ "$FAILURES" -ne 0 ]; then
+        echo "FAILED: $FAILURES assertion(s) — scripts missing."
+        exit 1
+    fi
+
+    TEST_ROOT="$(mktemp -d)"
+    # Hard stop BEFORE any mkdir: with TEST_ROOT empty, mkdir -p /repo would
+    # try to create directories at the filesystem root. Every git command
+    # below must run inside the temp repo, never in whatever directory the
+    # suite was started from.
+    if [ -z "$TEST_ROOT" ]; then
+        echo "FAILED: temp setup broken (TEST_ROOT empty)"
+        exit 1
+    fi
+    mkdir -p "$TEST_ROOT/repo" "$TEST_ROOT/fixtures" "$TEST_ROOT/plain"
+    REPO="$(physical_path "$TEST_ROOT/repo")"
+    FIX="$TEST_ROOT/fixtures"
+    if [ ! -d "$REPO" ] || [ ! -d "$FIX" ]; then
+        echo "FAILED: temp setup broken (TEST_ROOT=$TEST_ROOT REPO=$REPO FIX=$FIX)"
+        exit 1
+    fi
+
+    # ------------------------------------------------------------------
+    # Scenario 1a: plan-repo — repository resolution and its two stop paths.
+    # ------------------------------------------------------------------
+    run "$TEST_ROOT/plain" "$SCRIPTS/plan-repo"
+    [ "$RC" -eq 2 ] && pass "plan-repo outside any repository exits 2" \
+        || fail "plan-repo outside any repository exits 2" "exit: $RC, out: $OUT"
+
+    run "$TEST_ROOT/plain" "$SCRIPTS/plan-repo" --with-commit
+    [ "$RC" -eq 2 ] && pass "plan-repo --with-commit outside any repository exits 2" \
+        || fail "plan-repo --with-commit outside any repository exits 2" "exit: $RC, out: $OUT"
+
+    git init -q -b main "$REPO"
+    run "$REPO" "$SCRIPTS/plan-repo"
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "$REPO" ]; then
+        pass "plan-repo prints the repo root before the first commit"
+    else
+        fail "plan-repo prints the repo root before the first commit" "exit: $RC, out: $OUT"
+    fi
+
+    run "$REPO" "$SCRIPTS/plan-repo" --with-commit
+    [ "$RC" -eq 2 ] && pass "plan-repo --with-commit in a repo with no commit exits 2" \
+        || fail "plan-repo --with-commit in a repo with no commit exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/plan-repo" bogus-arg
+    [ "$RC" -eq 2 ] && pass "plan-repo rejects extra arguments with exit 2" \
+        || fail "plan-repo rejects extra arguments with exit 2" "exit: $RC, out: $OUT"
+
+    # ------------------------------------------------------------------
+    # Fixture files. Business files live in the repo; every plan the S4
+    # snapshot math must not see lives OUTSIDE the repo.
+    # ------------------------------------------------------------------
+    cat > "$REPO/plan.md" <<'PLAN'
+# Mortise demo plan
+
+### Task 1: Scaffold
+
+Create app.py, lib.py and service.py.
+
+- [ ] files created
+
+### Task 2: Wire up
+
+Wire the modules together.
+PLAN
+
+    cat > "$FIX/main-plan.md" <<'PLAN'
+# Demo plan
+
+## Context
+
+Shared context, not a task.
+
+### Task 1: First task
+
+FIRST BODY
+
+#### Task 1a: First sub-task
+
+SUB-A1 BODY
+
+### Task 12: Decoy task
+
+DECOY BODY
+
+### Task 2: Second task
+
+SECOND BODY
+
+#### Task 2.1: Dotted sub-task
+
+DOT BODY
+PLAN
+
+    cat > "$FIX/plan-unclosed.md" <<'PLAN'
+# Example plan
+
+### Task 1: First task
+
+```sh
+echo one
+```
+
+```sh
+echo two
+
+### Task 2: Second task
+
+TASK2-MARKER
+
+### Task 3: Third task
+
+TASK3-MARKER
+PLAN
+
+    cat > "$FIX/plan-translated.md" <<'PLAN'
+# Plan: 示例
+
+### 任务 1: 第一个任务
+
+内容一
+
+### 任务 2: 第二个任务
+
+内容二
+PLAN
+
+    cat > "$FIX/plan-tick.md" <<'PLAN'
+# Tick plan
+
+Intro checkbox below must stay unchecked:
+
+- [ ] intro item
+
+### Task 1: First task
+
+- [ ] step one
+- [ ] step two
+
+```sh
+echo demo
+- [ ] fence item
+```
+
+  - [ ] indented sub-item
+
+#### Task 1a: Sub-task
+
+- [ ] sub step
+
+### Task 12: Decoy
+
+- [ ] decoy step
+
+### Task 2: Second
+
+- [ ] second step
+
+## Tail
+
+- [ ] tail item
+PLAN
+
+    cat > "$FIX/plan-tick-expected.md" <<'PLAN'
+# Tick plan
+
+Intro checkbox below must stay unchecked:
+
+- [ ] intro item
+
+### Task 1: First task
+
+- [x] step one
+- [x] step two
+
+```sh
+echo demo
+- [ ] fence item
+```
+
+  - [ ] indented sub-item
+
+#### Task 1a: Sub-task
+
+- [x] sub step
+
+### Task 12: Decoy
+
+- [ ] decoy step
+
+### Task 2: Second
+
+- [ ] second step
+
+## Tail
+
+- [ ] tail item
+PLAN
+
+    mkdir -p "$FIX/alpha" "$FIX/beta"
+    printf '# Alpha plan\n\n### Task 1: Alpha work\n\nAlpha-only text.\n' > "$FIX/alpha/plan.md"
+    printf '# Beta plan\n\n### Task 1: Beta work\n\nBeta-only text.\n' > "$FIX/beta/plan.md"
+
+    # Business files the committed-range and snapshot scenarios diff against.
+    printf 'base app\n' > "$REPO/app.py"
+    printf 'base lib\n' > "$REPO/lib.py"
+    printf 'base service\n' > "$REPO/service.py"
+
+    # Initial commit: everything tracked from here on.
+    git -C "$REPO" add -A
+    git -C "$REPO" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm init
+    C0=$(git -C "$REPO" rev-parse HEAD)
+
+    # ------------------------------------------------------------------
+    # Scenario 1b: plan-workspace — per-plan workspace under .mortise/workspace.
+    # ------------------------------------------------------------------
+    run "$REPO" "$SCRIPTS/plan-workspace"
+    [ "$RC" -eq 2 ] && pass "plan-workspace without a plan exits 2" \
+        || fail "plan-workspace without a plan exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/plan-workspace" no-such-plan.md
+    [ "$RC" -eq 2 ] && pass "plan-workspace with a missing plan file exits 2" \
+        || fail "plan-workspace with a missing plan file exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/plan-workspace" "https://docs.example.com/plan.md"
+    [ "$RC" -eq 2 ] && pass "plan-workspace rejects a URL with exit 2" \
+        || fail "plan-workspace rejects a URL with exit 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/plan-workspace" -C "$TEST_ROOT/no-such-dir" plan.md
+    [ "$RC" -eq 2 ] && pass "plan-workspace -C with a missing directory exits 2" \
+        || fail "plan-workspace -C with a missing directory exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/plan-workspace" plan.md
+    WS_REPO="$REPO/.mortise/workspace/plan"
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "$WS_REPO" ] && [ -d "$WS_REPO" ]; then
+        pass "plan-workspace prints and creates <repo>/.mortise/workspace/<slug>"
+    else
+        fail "plan-workspace prints and creates <repo>/.mortise/workspace/<slug>" "exit: $RC, out: $OUT"
+    fi
+    if [ -f "$WS_REPO/plan-path" ] && [ "$(cat "$WS_REPO/plan-path")" = "plan.md" ]; then
+        pass "workspace records its owning plan in plan-path (repo-relative)"
+    else
+        fail "workspace records its owning plan in plan-path (repo-relative)" \
+            "marker: $(cat "$WS_REPO/plan-path" 2>/dev/null)"
+    fi
+    if [ -f "$REPO/.mortise/workspace/.gitignore" ] && [ "$(cat "$REPO/.mortise/workspace/.gitignore")" = "*" ]; then
+        pass "first run creates .mortise/workspace/.gitignore containing *"
+    else
+        fail "first run creates .mortise/workspace/.gitignore containing *"
+    fi
+
+    printf 'artifact\n' > "$WS_REPO/artifact.md"
+    status="$(git -C "$REPO" status --porcelain)"
+    case "$status" in
+        *.mortise*) fail "workspace invisible to git status" "status: $status" ;;
+        *) pass "workspace invisible to git status" ;;
+    esac
+    git -C "$REPO" add -A
+    staged="$(git -C "$REPO" diff --cached --name-only)"
+    case "$staged" in
+        *.mortise*) fail "git add -A does not stage the workspace" "staged: $staged" ;;
+        *) pass "git add -A does not stage the workspace" ;;
+    esac
+    git -C "$REPO" reset -q
+
+    run "$REPO" "$SCRIPTS/plan-workspace" "$FIX/alpha/plan.md"
+    WS_A="$OUT"
+    run "$REPO" "$SCRIPTS/plan-workspace" "$FIX/beta/plan.md"
+    WS_B="$OUT"
+    if [ -n "$WS_A" ] && [ -n "$WS_B" ] && [ "$WS_A" != "$WS_B" ] \
+        && [ -d "$WS_A" ] && [ -d "$WS_B" ]; then
+        pass "same-basename plans in different directories get distinct workspaces"
+    else
+        fail "same-basename plans in different directories get distinct workspaces" "a: $WS_A, b: $WS_B"
+    fi
+    if [ "$(cat "$WS_A/plan-path" 2>/dev/null)" = "$FIX/alpha/plan.md" ] \
+        && [ "$(cat "$WS_B/plan-path" 2>/dev/null)" = "$FIX/beta/plan.md" ]; then
+        pass "each out-of-repo workspace marks its owning plan with an absolute path"
+    else
+        fail "each out-of-repo workspace marks its owning plan with an absolute path" \
+            "a: $(cat "$WS_A/plan-path" 2>/dev/null), b: $(cat "$WS_B/plan-path" 2>/dev/null)"
+    fi
+
+    run "$TEST_ROOT" "$SCRIPTS/plan-workspace" -C "$REPO" plan.md
+    [ "$RC" -eq 0 ] && [ "$OUT" = "$WS_REPO" ] \
+        && pass "plan-workspace -C DIR resolves DIR's workspace" \
+        || fail "plan-workspace -C DIR resolves DIR's workspace" "exit: $RC, out: $OUT"
+
+    # ------------------------------------------------------------------
+    # Scenario 2: task-brief — exact slicing, fences, translated headings.
+    # ------------------------------------------------------------------
+    run "$REPO" "$SCRIPTS/task-brief"
+    [ "$RC" -eq 2 ] && pass "task-brief without arguments exits 2" \
+        || fail "task-brief without arguments exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/task-brief" no-such-plan.md 1
+    [ "$RC" -eq 2 ] && pass "task-brief with a missing plan file exits 2" \
+        || fail "task-brief with a missing plan file exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/task-brief" "https://docs.example.com/plan.md" 1
+    [ "$RC" -eq 2 ] && pass "task-brief rejects a URL with exit 2" \
+        || fail "task-brief rejects a URL with exit 2" "exit: $RC, out: $OUT"
+
+    brief1="$TEST_ROOT/brief-1.md"
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/main-plan.md" 1 "$brief1"
+    if [ "$RC" -eq 0 ] && grep -q "FIRST BODY" "$brief1" \
+        && grep -q "#### Task 1a: First sub-task" "$brief1" \
+        && grep -q "SUB-A1 BODY" "$brief1" \
+        && ! grep -q "DECOY BODY" "$brief1" \
+        && ! grep -q "SECOND BODY" "$brief1"; then
+        pass "task-brief 1 keeps Task 1 plus sub-task 1a, excluding Task 12 and Task 2"
+    else
+        fail "task-brief 1 keeps Task 1 plus sub-task 1a, excluding Task 12 and Task 2" "exit: $RC"
+    fi
+
+    brief12="$TEST_ROOT/brief-12.md"
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/main-plan.md" 12 "$brief12"
+    if [ "$RC" -eq 0 ] && grep -q "DECOY BODY" "$brief12" \
+        && ! grep -q "FIRST BODY" "$brief12" \
+        && ! grep -q "SECOND BODY" "$brief12"; then
+        pass "task-brief 12 extracts exactly Task 12 (no prefix collision)"
+    else
+        fail "task-brief 12 extracts exactly Task 12 (no prefix collision)" "exit: $RC"
+    fi
+
+    unclosed="$TEST_ROOT/unclosed-brief.md"
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/plan-unclosed.md" 1 "$unclosed"
+    if [ "$RC" -eq 4 ] && [ ! -e "$unclosed" ] && printf '%s' "$OUT" | grep -q "never closes"; then
+        pass "unclosed fence swallowing the next task exits 4 and cleans up the brief file"
+    else
+        fail "unclosed fence swallowing the next task exits 4 and cleans up the brief file" \
+            "exit: $RC, out: $OUT"
+    fi
+
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/plan-unclosed.md" 2 "$unclosed"
+    if [ "$RC" -eq 3 ] && printf '%s' "$OUT" | grep -q "never closes"; then
+        pass "a fence hiding the requested heading reports the fence with exit 3"
+    else
+        fail "a fence hiding the requested heading reports the fence with exit 3" "exit: $RC, out: $OUT"
+    fi
+
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/plan-translated.md" 1 "$TEST_ROOT/translated-brief.md"
+    if [ "$RC" -eq 3 ] && printf '%s' "$OUT" | grep -q 'English word "Task"' \
+        && printf '%s' "$OUT" | grep -q "任务 1"; then
+        pass "translated task headings exit 3 with the English-Task hint"
+    else
+        fail "translated task headings exit 3 with the English-Task hint" "exit: $RC, out: $OUT"
+    fi
+
+    brief21="$TEST_ROOT/brief-21.md"
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/main-plan.md" 2.1 "$brief21"
+    if [ "$RC" -eq 0 ] && grep -q "DOT BODY" "$brief21" && ! grep -q "SECOND BODY" "$brief21"; then
+        pass "task-brief matches dotted ID 2.1 exactly"
+    else
+        fail "task-brief matches dotted ID 2.1 exactly" "exit: $RC"
+    fi
+
+    brief2="$TEST_ROOT/brief-2.md"
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/main-plan.md" 2 "$brief2"
+    if [ "$RC" -eq 0 ] && grep -q "SECOND BODY" "$brief2" && grep -q "DOT BODY" "$brief2" \
+        && ! grep -q "DECOY BODY" "$brief2"; then
+        pass "task-brief 2 keeps its dotted sub-task 2.1"
+    else
+        fail "task-brief 2 keeps its dotted sub-task 2.1" "exit: $RC"
+    fi
+
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/main-plan.md" 99 "$TEST_ROOT/none.md"
+    [ "$RC" -eq 3 ] && pass "task-brief with an unknown task ID exits 3" \
+        || fail "task-brief with an unknown task ID exits 3" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/main-plan.md" 1
+    default_brief=$(printf '%s\n' "$OUT" | sed -n 's/^wrote \(.*\): [0-9][0-9]* lines$/\1/p' | head -n 1)
+    ws_fix="$REPO/.mortise/workspace/main-plan"
+    if [ "$RC" -eq 0 ] && [ "$default_brief" = "$ws_fix/task-1-brief.md" ] && [ -s "$default_brief" ]; then
+        pass "task-brief default outfile lands in the plan's workspace"
+    else
+        fail "task-brief default outfile lands in the plan's workspace" "exit: $RC, got: $default_brief"
+    fi
+
+    run "$TEST_ROOT" "$SCRIPTS/task-brief" -C "$REPO" plan.md 1 "$TEST_ROOT/c-brief.md"
+    [ "$RC" -eq 0 ] && grep -q "Create app.py" "$TEST_ROOT/c-brief.md" \
+        && pass "task-brief -C DIR reads DIR's plan" \
+        || fail "task-brief -C DIR reads DIR's plan" "exit: $RC, out: $OUT"
+
+    # ------------------------------------------------------------------
+    # Scenario 3: task-tick — byte-exact section flip matrix.
+    # ------------------------------------------------------------------
+    run "$REPO" "$SCRIPTS/task-tick"
+    [ "$RC" -eq 2 ] && pass "task-tick without arguments exits 2" \
+        || fail "task-tick without arguments exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/task-tick" no-such-plan.md 1
+    [ "$RC" -eq 2 ] && pass "task-tick with a missing plan file exits 2" \
+        || fail "task-tick with a missing plan file exits 2" "exit: $RC, out: $OUT"
+
+    cp "$FIX/plan-tick.md" "$FIX/tick-run.md"
+    run "$REPO" "$SCRIPTS/task-tick" "$FIX/tick-run.md" 1
+    if [ "$RC" -eq 0 ] && cmp -s "$FIX/tick-run.md" "$FIX/plan-tick-expected.md"; then
+        pass "task-tick flips only Task 1's line-start boxes (fence/indent/others untouched)"
+    else
+        fail "task-tick flips only Task 1's line-start boxes (fence/indent/others untouched)" "exit: $RC"
+        diff "$FIX/plan-tick-expected.md" "$FIX/tick-run.md" 2>/dev/null | sed 's/^/    /' | head -n 10
+    fi
+
+    run "$REPO" "$SCRIPTS/task-tick" "$FIX/tick-run.md" 1
+    if [ "$RC" -eq 0 ] && cmp -s "$FIX/tick-run.md" "$FIX/plan-tick-expected.md"; then
+        pass "task-tick re-run is idempotent (exit 0, file unchanged)"
+    else
+        fail "task-tick re-run is idempotent (exit 0, file unchanged)" "exit: $RC"
+    fi
+
+    tick_before=$(sha_of "$FIX/tick-run.md")
+    run "$REPO" "$SCRIPTS/task-tick" "$FIX/tick-run.md" 99
+    if [ "$RC" -eq 3 ] && [ "$(sha_of "$FIX/tick-run.md")" = "$tick_before" ] \
+        && [ -z "$(find "$FIX" -name '*.tmp.*' 2>/dev/null)" ]; then
+        pass "task-tick with an unknown task exits 3, leaves the file byte-identical, no temp residue"
+    else
+        fail "task-tick with an unknown task exits 3, leaves the file byte-identical, no temp residue" \
+            "exit: $RC"
+    fi
+
+    run "$REPO" "$SCRIPTS/task-tick" "$FIX/plan-translated.md" 1
+    [ "$RC" -eq 3 ] && pass "task-tick on a plan without Task headings exits 3" \
+        || fail "task-tick on a plan without Task headings exits 3" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/task-tick" "$FIX/plan-unclosed.md" 2
+    [ "$RC" -eq 3 ] && pass "task-tick refuses a task hidden behind an unclosed fence (exit 3)" \
+        || fail "task-tick refuses a task hidden behind an unclosed fence (exit 3)" "exit: $RC, out: $OUT"
+
+    cp "$FIX/plan-tick.md" "$FIX/tick-c.md"
+    run "$TEST_ROOT" "$SCRIPTS/task-tick" -C "$FIX" tick-c.md 1
+    if [ "$RC" -eq 0 ] && cmp -s "$FIX/tick-c.md" "$FIX/plan-tick-expected.md"; then
+        pass "task-tick -C DIR ticks DIR's plan"
+    else
+        fail "task-tick -C DIR ticks DIR's plan" "exit: $RC"
+    fi
+
+    # Nested 4-backtick / tilde fences and 2-space list-indented fences must NOT
+    # prematurely close on inner 3-backtick fences or flip fenced checkboxes.
+    cat > "$FIX/plan-nested-fences.md" <<'PLAN'
+# Nested Fence Plan
+
+### Task 1: Markdown tool
+
+- [ ] real step before nested fence
+
+````markdown
+Example task snippet:
+- [ ] decoy checkbox before inner fence
+```python
+def demo():
+    return True
+```
+### Task 2: Decoy heading after inner 3-backtick fence
+- [ ] decoy checkbox after inner 3-backtick fence
+````
+
+- [ ] real step with indented fence
+  ```sh
+- [ ] decoy checkbox inside 2-space indented fence
+  ```
+
+~~~markdown
+```
+- [ ] decoy checkbox inside tilde fence
+```
+~~~
+
+- [ ] final real step in Task 1
+
+### Task 2: Real second task
+
+- [ ] real task 2 step
+PLAN
+
+    nested_brief="$TEST_ROOT/nested-brief-1.md"
+    run "$REPO" "$SCRIPTS/task-brief" "$FIX/plan-nested-fences.md" 1 "$nested_brief"
+    if [ "$RC" -eq 0 ] && grep -q "final real step in Task 1" "$nested_brief" \
+        && ! grep -q "real task 2 step" "$nested_brief"; then
+        pass "task-brief keeps 4-backtick/tilde/indented nested fences intact without splitting early"
+    else
+        fail "task-brief keeps 4-backtick/tilde/indented nested fences intact without splitting early" \
+            "exit: $RC"
+    fi
+
+    cp "$FIX/plan-nested-fences.md" "$FIX/nested-tick.md"
+    run "$REPO" "$SCRIPTS/task-tick" "$FIX/nested-tick.md" 1
+    if [ "$RC" -eq 0 ] \
+        && [ "$(grep -c '^- \[x\] real step\|^- \[x\] final real step' "$FIX/nested-tick.md")" -eq 3 ] \
+        && [ "$(grep -c '^- \[ \] decoy checkbox' "$FIX/nested-tick.md")" -eq 4 ] \
+        && grep -q '^- \[ \] real task 2 step$' "$FIX/nested-tick.md"; then
+        pass "task-tick flips only real boxes across 4-backtick, tilde, and indented fences"
+    else
+        fail "task-tick flips only real boxes across 4-backtick, tilde, and indented fences" \
+            "exit: $RC"
+    fi
+
+    # ------------------------------------------------------------------
+    # Scenario 5a: review-package committed-range mode.
+    # ------------------------------------------------------------------
+    printf 'c1 change\n' >> "$REPO/app.py"
+    git -C "$REPO" add -A
+    git -C "$REPO" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm c1
+    printf 'c2 change\n' >> "$REPO/service.py"
+    git -C "$REPO" add -A
+    git -C "$REPO" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm c2
+    HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
+
+    run "$REPO" "$SCRIPTS/review-package"
+    [ "$RC" -eq 2 ] && pass "review-package without arguments exits 2" \
+        || fail "review-package without arguments exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/review-package" "$FIX/no-such-plan.md" "$C0" HEAD
+    [ "$RC" -eq 2 ] && pass "review-package with a missing plan file exits 2" \
+        || fail "review-package with a missing plan file exits 2" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/review-package" "$FIX/main-plan.md" "$C0" HEAD
+    range_pkg=$(printf '%s' "$OUT" | sed -n 's/^wrote \(.*\): [0-9][0-9]* commit(s), [0-9][0-9]* bytes$/\1/p')
+    if [ "$RC" -eq 0 ] && [ -s "$range_pkg" ]; then
+        pass "committed-range review package is written"
+    else
+        fail "committed-range review package is written" "exit: $RC, out: $OUT"
+    fi
+    grep_ok "^## Commits$" "$range_pkg" "committed package lists commits"
+    grep_ok "^+c1 change$" "$range_pkg" "committed package diff holds c1 content"
+    grep_ok "^+c2 change$" "$range_pkg" "committed package diff holds c2 content"
+    grep_ok "^## Files changed$" "$range_pkg" "committed package has a stat summary"
+    grep_ok "^diff --git" "$range_pkg" "committed package carries the -U10 diff"
+
+    case "$range_pkg" in
+        "$ws_fix/"review-*.diff) pass "committed package defaults into the plan's workspace" ;;
+        *) fail "committed package defaults into the plan's workspace" "got: $range_pkg" ;;
+    esac
+
+    run "$REPO" "$SCRIPTS/review-package" "$FIX/main-plan.md" HEAD HEAD
+    [ "$RC" -eq 3 ] && pass "empty commit range exits 3" \
+        || fail "empty commit range exits 3" "exit: $RC, out: $OUT"
+
+    divergent=$(git -C "$REPO" commit-tree 'HEAD^{tree}' -p "$C0" -m divergent)
+    run "$REPO" "$SCRIPTS/review-package" "$FIX/main-plan.md" "$divergent" HEAD
+    [ "$RC" -eq 3 ] && pass "non-ancestor BASE exits 3" \
+        || fail "non-ancestor BASE exits 3" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$SCRIPTS/review-package" "$FIX/main-plan.md" no-such-ref HEAD
+    [ "$RC" -eq 2 ] && pass "bad BASE SHA exits 2" \
+        || fail "bad BASE SHA exits 2" "exit: $RC, out: $OUT"
+
+    run "$TEST_ROOT" "$SCRIPTS/review-package" -C "$REPO" "$FIX/main-plan.md" "$C0" HEAD \
+        "$TEST_ROOT/c-range.diff"
+    [ "$RC" -eq 0 ] && grep -q "^## Commits$" "$TEST_ROOT/c-range.diff" \
+        && pass "committed-range mode honors -C DIR and an explicit OUTFILE" \
+        || fail "committed-range mode honors -C DIR and an explicit OUTFILE" "exit: $RC, out: $OUT"
+
+    # ------------------------------------------------------------------
+    # Scenario 4 (Review Focus #1): --uncommitted snapshot hygiene.
+    # ------------------------------------------------------------------
+    printf 'round1 fix\n' >> "$REPO/app.py"
+    printf 'staged line\n' >> "$REPO/lib.py"
+    git -C "$REPO" add lib.py
+    printf 'new business file\n' > "$REPO/newfile.txt"
+
+    IDX=$(idx_path)
+    idx_before=$(sha_of "$IDX")
+    head_before=$(git -C "$REPO" rev-parse HEAD)
+
+    run "$REPO" "$SCRIPTS/review-package" --uncommitted "$FIX/main-plan.md" "$head_before"
+    SNAP1=$(line_of '^snapshot: \(.*\)$')
+    if [ "$RC" -eq 0 ] && printf '%s' "$SNAP1" | grep -qE '^[0-9a-f]{40}$'; then
+        pass "first --uncommitted run exits 0 and prints a 40-hex snapshot tree"
+    else
+        fail "first --uncommitted run exits 0 and prints a 40-hex snapshot tree" "exit: $RC, out: $OUT"
+    fi
+
+    pkg1=$(line_of '^wrote \(.*\): [0-9][0-9]* bytes$')
+    if [ -n "$pkg1" ] && [ -s "$pkg1" ]; then
+        pass "first run writes its review package file"
+    else
+        fail "first run writes its review package file" "parsed path: $pkg1, out: $OUT"
+    fi
+    s1_short=$(git -C "$REPO" rev-parse --short "$SNAP1")
+    case "$pkg1" in
+        "$ws_fix/review-uncommitted-"*"..$s1_short.diff")
+            pass "package filename is review-uncommitted-<base7>..<tree7>.diff in the workspace" ;;
+        *) fail "package filename is review-uncommitted-<base7>..<tree7>.diff in the workspace" "got: $pkg1" ;;
+    esac
+    grep_ok "^snapshot: $SNAP1$" "$pkg1" "package header records the snapshot tree"
+    grep_ok "^## Worktree status (vs HEAD)$" "$pkg1" "package clarifies worktree status is vs HEAD"
+    grep_ok "round1 fix" "$pkg1" "package diff captures the unstaged modification"
+    grep_ok "staged line" "$pkg1" "package diff captures the staged modification"
+    grep_ok "new business file" "$pkg1" "package diff captures the untracked file in full"
+    grep_ok "^?? newfile.txt$" "$pkg1" "package status lists the untracked file"
+    grep_no "\.mortise" "$pkg1" "package excludes .mortise/workspace/ from the snapshot"
+
+    # --uncommitted combined with -C DIR: acts on DIR's repo from outside.
+    run "$TEST_ROOT" "$SCRIPTS/review-package" -C "$REPO" --uncommitted \
+        "$FIX/main-plan.md" "$(git -C "$REPO" rev-parse HEAD)"
+    snap_c=$(line_of '^snapshot: \(.*\)$')
+    if [ "$RC" -eq 0 ] && printf '%s' "$snap_c" | grep -qE '^[0-9a-f]{40}$'; then
+        pass "--uncommitted honors -C DIR"
+    else
+        fail "--uncommitted honors -C DIR" "exit: $RC, out: $OUT"
+    fi
+
+    if [ "$(sha_of "$IDX")" = "$idx_before" ]; then
+        pass "real .git/index is byte-identical after the snapshot run"
+    else
+        fail "real .git/index is byte-identical after the snapshot run"
+    fi
+    if [ "$(git -C "$REPO" rev-parse HEAD)" = "$head_before" ]; then
+        pass "HEAD is unchanged after the snapshot run"
+    else
+        fail "HEAD is unchanged after the snapshot run"
+    fi
+
+    residue=$(find "$REPO" \( -name '.tmp-git-index*' -o -name 'snapshots' \) 2>/dev/null)
+    if [ -z "$residue" ]; then
+        pass "no .tmp-git-index file or snapshots/ directory is left behind"
+    else
+        fail "no .tmp-git-index file or snapshots/ directory is left behind" "residue: $residue"
+    fi
+
+    # Empty rerun against the same snapshot: nothing new -> exit 3, no file.
+    run "$REPO" "$SCRIPTS/review-package" --uncommitted "$FIX/main-plan.md" "$SNAP1"
+    s1_dup="$ws_fix/review-uncommitted-$s1_short..$s1_short.diff"
+    if [ "$RC" -eq 3 ] && [ ! -e "$s1_dup" ] \
+        && [ -z "$(find "$REPO" -name '.tmp-git-index*' 2>/dev/null)" ]; then
+        pass "empty rerun against SNAP1 exits 3 without writing a package or temp file"
+    else
+        fail "empty rerun against SNAP1 exits 3 without writing a package or temp file" "exit: $RC"
+    fi
+
+    # Round 2: pure increment against SNAP1.
+    printf 'round2 fix\n' >> "$REPO/service.py"
+    run "$REPO" "$SCRIPTS/review-package" --uncommitted "$FIX/main-plan.md" "$SNAP1" \
+        "$ws_fix/incremental.diff"
+    SNAP2=$(line_of '^snapshot: \(.*\)$')
+    if [ "$RC" -eq 0 ] && [ -s "$ws_fix/incremental.diff" ]; then
+        pass "incremental run against SNAP1 exits 0"
+    else
+        fail "incremental run against SNAP1 exits 0" "exit: $RC, out: $OUT"
+    fi
+    grep_ok "round2 fix" "$ws_fix/incremental.diff" "incremental diff holds the round-2 change"
+    grep_no "round1 fix" "$ws_fix/incremental.diff" "incremental diff excludes round-1 changes"
+    n_hunks=$(grep -c '^diff --git' "$ws_fix/incremental.diff" || true)
+    if [ "$n_hunks" -eq 1 ]; then
+        pass "incremental diff covers exactly one file (service.py)"
+    else
+        fail "incremental diff covers exactly one file (service.py)" "diff --git count: $n_hunks"
+    fi
+    if [ "$(sha_of "$IDX")" = "$idx_before" ]; then
+        pass "real .git/index still byte-identical after the incremental run"
+    else
+        fail "real .git/index still byte-identical after the incremental run"
+    fi
+
+    # Empty rerun after round 2: the round-2 snapshot is the new base.
+    run "$REPO" "$SCRIPTS/review-package" --uncommitted "$FIX/main-plan.md" "$SNAP2"
+    [ "$RC" -eq 3 ] && pass "rerun with the current snapshot as BASE exits 3 (zero new changes)" \
+        || fail "rerun with the current snapshot as BASE exits 3 (zero new changes)" "exit: $RC, out: $OUT"
+
+    # Lazy index: no real .git/index at all must still produce a snapshot.
+    rm -f "$IDX"
+    printf 'round3 fix\n' >> "$REPO/app.py"
+    run "$REPO" "$SCRIPTS/review-package" --uncommitted "$FIX/main-plan.md" "$SNAP2"
+    SNAP3=$(line_of '^snapshot: \(.*\)$')
+    if [ "$RC" -eq 0 ] && printf '%s' "$SNAP3" | grep -qE '^[0-9a-f]{40}$'; then
+        pass "snapshot works with the real index deleted (lazy read-tree init)"
+    else
+        fail "snapshot works with the real index deleted (lazy read-tree init)" "exit: $RC, out: $OUT"
+    fi
+    if [ ! -f "$IDX" ]; then
+        pass "lazy run does not resurrect the real .git/index"
+    else
+        fail "lazy run does not resurrect the real .git/index"
+    fi
+    if [ -n "$SNAP3" ] && [ "$SNAP3" != "$SNAP2" ]; then
+        pass "lazy snapshot differs from the pre-round-3 snapshot"
+    else
+        fail "lazy snapshot differs from the pre-round-3 snapshot" "snap2: $SNAP2, snap3: $SNAP3"
+    fi
+
+    run "$REPO" "$SCRIPTS/review-package" --uncommitted "$FIX/main-plan.md" bad-ref
+    [ "$RC" -eq 2 ] && pass "--uncommitted with a bad BASE_REF exits 2" \
+        || fail "--uncommitted with a bad BASE_REF exits 2" "exit: $RC, out: $OUT"
+
+    # ------------------------------------------------------------------
+    # Scenario 5b: exec bits stripped — every flow still works via bash.
+    # ------------------------------------------------------------------
+    NOEXEC="$TEST_ROOT/noexec-scripts"
+    mkdir -p "$NOEXEC"
+    cp "$SCRIPTS/plan-repo" "$SCRIPTS/plan-workspace" "$SCRIPTS/task-brief" \
+        "$SCRIPTS/task-tick" "$SCRIPTS/review-package" "$NOEXEC/"
+    chmod a-x "$NOEXEC"/*
+
+    run "$REPO" "$NOEXEC/plan-repo" --with-commit
+    [ "$RC" -eq 0 ] && pass "noexec: plan-repo works via bash" \
+        || fail "noexec: plan-repo works via bash" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$NOEXEC/plan-workspace" "$FIX/main-plan.md"
+    [ "$RC" -eq 0 ] && pass "noexec: plan-workspace works via bash" \
+        || fail "noexec: plan-workspace works via bash" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$NOEXEC/task-brief" "$FIX/main-plan.md" 2
+    [ "$RC" -eq 0 ] && pass "noexec: task-brief works incl. internal plan-workspace call" \
+        || fail "noexec: task-brief works incl. internal plan-workspace call" "exit: $RC, out: $OUT"
+
+    noexec_head=$(git -C "$REPO" rev-parse HEAD)
+    run "$REPO" "$NOEXEC/review-package" --uncommitted "$FIX/main-plan.md" "$noexec_head"
+    [ "$RC" -eq 0 ] && pass "noexec: review-package --uncommitted works incl. internal calls" \
+        || fail "noexec: review-package --uncommitted works incl. internal calls" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$NOEXEC/review-package" "$FIX/main-plan.md" "$C0" HEAD
+    [ "$RC" -eq 0 ] && pass "noexec: committed-range mode works" \
+        || fail "noexec: committed-range mode works" "exit: $RC, out: $OUT"
+
+    run "$REPO" "$NOEXEC/task-tick" "$FIX/tick-run.md" 2
+    if [ "$RC" -eq 0 ] && grep -q '^- \[x\] second step$' "$FIX/tick-run.md"; then
+        pass "noexec: task-tick flips its checkbox"
+    else
+        fail "noexec: task-tick flips its checkbox" "exit: $RC"
+    fi
+
+    echo ""
+    if [ "$FAILURES" -ne 0 ]; then
+        echo "FAILED: $FAILURES assertion(s)."
+        exit 1
+    fi
+    echo "PASS"
+}
+
+main "$@"

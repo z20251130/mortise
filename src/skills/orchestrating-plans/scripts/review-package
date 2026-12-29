@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Generate a review package a reviewer reads in one call. Two modes:
+#
+#   review-package [-C DIR] --uncommitted PLAN_FILE BASE_REF [OUTFILE]
+#     Review-before-commit mode: snapshot the current worktree (staged,
+#     unstaged and untracked changes alike) into a throwaway Git index and
+#     write the diff against BASE_REF — the commit the task started from
+#     (first round) or a previous run's printed snapshot tree SHA (fix
+#     rounds, producing the pure increment). The real .git/index, HEAD and
+#     every worktree file stay untouched: the snapshot lives in a temp
+#     index file, and write-tree only adds objects to the object store.
+#
+#   review-package [-C DIR] PLAN_FILE BASE_SHA HEAD_SHA [OUTFILE]
+#     Committed-range mode for whole-branch or historical review.
+#
+# BASE_REF must differ (empty diff -> exit 3: never ship an empty review).
+# Default OUTFILE: <repo>/.mortise/workspace/<plan-slug>/review-<base7>..<head7>.diff
+# (named per range, so a re-review after fixes gets a distinct fresh file).
+# The repository is the one plan-repo names; -C DIR runs as if started in
+# DIR, as in plan-workspace. Only a real, existing local plan file is
+# accepted.
+#
+# The workspace is resolved before anything else in --uncommitted mode so
+# its self-ignoring .gitignore (see plan-workspace) is in place before the
+# snapshot's `git add -A`: plan drafts and review packages must never leak
+# into a snapshot.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+if [ "${1:-}" = "-C" ]; then
+  [ -d "${2:-}" ] || { echo "bad -C directory: ${2:-}" >&2; exit 2; }
+  cd "$2"
+  shift 2
+fi
+
+mode=committed
+if [ "${1:-}" = "--uncommitted" ]; then
+  mode=uncommitted
+  shift
+fi
+
+usage() {
+  echo "usage: review-package [-C DIR] --uncommitted PLAN_FILE BASE_REF [OUTFILE]" >&2
+  echo "       review-package [-C DIR] PLAN_FILE BASE_SHA HEAD_SHA [OUTFILE]" >&2
+}
+
+case $mode in
+  uncommitted)
+    if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage; exit 2; fi
+    plan=$1
+    base_ref=$2
+    out=${3:-}
+    ;;
+  committed)
+    if [ $# -lt 3 ] || [ $# -gt 4 ]; then usage; exit 2; fi
+    plan=$1
+    base=$2
+    head=$3
+    out=${4:-}
+    ;;
+esac
+
+case $plan in
+  http://*|https://*)
+    echo "review-package only accepts a local plan file, got a URL: $plan" >&2
+    exit 2
+    ;;
+esac
+[ -f "$plan" ] || { echo "no such plan file: $plan" >&2; exit 2; }
+
+# Invoke via bash rather than direct exec: some extractors (Python zipfile)
+# strip Unix exec bits when unpacking archives.
+repo=$("${BASH:-bash}" "$here/plan-repo" --with-commit)
+
+if [ "$mode" = uncommitted ]; then
+  # The throwaway index and the package itself live in the workspace, so it
+  # (and its .gitignore) must exist before the snapshot. Also reject a bad
+  # BASE_REF before doing any snapshot work.
+  ws=$("${BASH:-bash}" "$here/plan-workspace" "$plan")
+  base_tree=$(git -C "$repo" rev-parse --verify --quiet "${base_ref}^{tree}") \
+    || { echo "bad BASE_REF: $base_ref" >&2; exit 2; }
+
+  # Snapshot the worktree under a temp index: copy the real one (so already
+  # staged changes are part of the picture) or, when there is no index file
+  # yet, seed it from HEAD. The trap removes the temp file on every exit
+  # path — nothing about the caller's index state may leak to disk.
+  tmp_idx="$ws/.tmp-git-index.$$"
+  trap 'rm -f "$tmp_idx"' EXIT
+  real_idx=$(cd "$repo" && git rev-parse --git-path index)
+  case $real_idx in
+    /*) ;;
+    *) real_idx="$repo/$real_idx" ;;
+  esac
+  if [ -f "$real_idx" ]; then
+    cp "$real_idx" "$tmp_idx"
+  else
+    GIT_INDEX_FILE="$tmp_idx" git -C "$repo" read-tree HEAD
+  fi
+  GIT_INDEX_FILE="$tmp_idx" git -C "$repo" add -A
+  curr_tree=$(GIT_INDEX_FILE="$tmp_idx" git -C "$repo" write-tree)
+
+  if git -C "$repo" diff --quiet "$base_tree" "$curr_tree"; then
+    echo "empty uncommitted diff against ${base_ref}" >&2
+    exit 3
+  fi
+
+  if [ -z "$out" ]; then
+    out="$ws/review-uncommitted-$(git -C "$repo" rev-parse --short "$base_tree")..$(git -C "$repo" rev-parse --short "$curr_tree").diff"
+  fi
+
+  {
+    echo "# Review package: uncommitted snapshot against ${base_ref}"
+    echo
+    echo "snapshot: ${curr_tree}"
+    echo
+    echo "## Worktree status (vs HEAD)"
+    # GIT_OPTIONAL_LOCKS=0: status must not opportunistically refresh and
+    # rewrite the real index — byte-identical index is part of the contract.
+    GIT_OPTIONAL_LOCKS=0 git -C "$repo" status --short
+    echo
+    echo "## Files changed"
+    git -C "$repo" diff --stat "$base_tree" "$curr_tree"
+    echo
+    echo "## Diff"
+    git -C "$repo" diff -U10 "$base_tree" "$curr_tree"
+  } > "$out"
+
+  echo "snapshot: ${curr_tree}"
+  echo "wrote ${out}: $(wc -c < "$out" | tr -d ' ') bytes"
+  exit 0
+fi
+
+git -C "$repo" rev-parse --verify --quiet "$base" >/dev/null || { echo "bad BASE: $base" >&2; exit 2; }
+git -C "$repo" rev-parse --verify --quiet "$head" >/dev/null || { echo "bad HEAD: $head" >&2; exit 2; }
+
+# Range guards (exit 3): a wrong-branch HEAD yields a range that is empty or
+# not rooted at BASE; either would silently produce a bogus review package.
+git -C "$repo" merge-base --is-ancestor "$base" "$head" \
+  || { echo "HEAD is not a descendant of BASE: ${base}..${head}" >&2; exit 3; }
+[ "$(git -C "$repo" rev-list --count "${base}..${head}")" -gt 0 ] \
+  || { echo "empty commit range: ${base}..${head}" >&2; exit 3; }
+
+if [ -z "$out" ]; then
+  ws=$("${BASH:-bash}" "$here/plan-workspace" "$plan")
+  out="$ws/review-$(git -C "$repo" rev-parse --short "$base")..$(git -C "$repo" rev-parse --short "$head").diff"
+fi
+
+{
+  echo "# Review package: ${base}..${head}"
+  echo
+  echo "## Commits"
+  git -C "$repo" log --oneline "${base}..${head}"
+  echo
+  echo "## Files changed"
+  git -C "$repo" diff --stat "${base}..${head}"
+  echo
+  echo "## Diff"
+  git -C "$repo" diff -U10 "${base}..${head}"
+} > "$out"
+
+commits=$(git -C "$repo" rev-list --count "${base}..${head}")
+echo "wrote ${out}: ${commits} commit(s), $(wc -c < "$out" | tr -d ' ') bytes"

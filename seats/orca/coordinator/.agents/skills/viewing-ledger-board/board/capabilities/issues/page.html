@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>问题看板</title>
+<style>
+:root {
+  --line: #d9dce1;
+  --muted: #6b7280;
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --ink: #1f2328;
+  --accent: #1f4f8f;
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.6 -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+}
+header, #banner, #filters, #wall, footer { max-width: 1160px; margin-left: auto; margin-right: auto; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-size: 18px; margin: 0; }
+#count { color: var(--muted); }
+button {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 2px 12px;
+  cursor: pointer;
+}
+button:focus-visible, .chip:focus-visible, summary:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#refresh { margin-left: auto; }
+#refresh:hover, button:hover { border-color: var(--accent); }
+#banner { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; }
+#banner.err  { background: #fdeceb; color: #8f1d18; border: 1px solid #f2c4c1; }
+#banner.info { background: #eef3fb; color: #274a7d; border: 1px solid #cfdcf0; }
+#filters {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fhead { display: flex; align-items: baseline; gap: 12px; }
+.fhead span { color: var(--muted); font-size: 13px; }
+.fhead button { margin-left: auto; font-size: 12px; }
+.fgroup { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.flabel { color: var(--muted); min-width: 3.5em; font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border-radius: 999px; padding: 1px 12px; font-size: 13px; }
+.chip[aria-pressed="true"]  { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip[aria-pressed="false"] { color: var(--muted); }
+#path-filter {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 10px;
+  background: var(--bg);
+  color: var(--ink);
+  flex: 1;
+  min-width: 220px;
+}
+#wall { display: flex; flex-direction: column; gap: 16px; }
+.group > h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+.gcount { font-weight: 400; }
+.cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.card > summary {
+  position: relative;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary::after {
+  content: "▸";
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.card[open] > summary::after { transform: rotate(90deg); }
+.ihead { display: flex; gap: 8px; align-items: baseline; padding-right: 18px; }
+.inum { font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ititle { font-weight: 600; font-size: 15px; word-break: break-all; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.grade { border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.grade.g0 { color: #fff; background: #b3261e; }
+.grade.g1 { color: #8f1d18; background: #fbe9e7; }
+.grade.g2 { color: #444; background: #eef0f2; }
+.grade.g3 { color: #5b6470; background: #f1f2f4; }
+.type, .side { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
+.body { border-top: 1px dashed var(--line); padding: 10px 14px 14px; }
+.body h3 { margin: 8px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: baseline; font-size: 13px; margin: 4px 0; }
+.rlabel { color: var(--muted); min-width: 4.5em; flex-shrink: 0; font-size: 13px; }
+.rvalue { word-break: break-all; }
+.rvalue.empty { color: var(--muted); }
+.rvalue a { color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent); }
+.rvalue a:hover { border-bottom-style: solid; }
+.locs { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; flex-wrap: wrap; }
+.locs li {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #1a4f9c;
+  background: #eef3fb;
+  border-radius: 4px;
+  padding: 1px 7px;
+  word-break: break-all;
+}
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.steps li { font-size: 13px; }
+.shot { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; }
+.none { color: var(--muted); text-align: center; padding: 30px 0; }
+footer { margin-top: 14px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>问题看板</h1>
+  <span id="count">加载中…</span>
+  <button id="refresh" type="button">刷新</button>
+</header>
+<div id="banner" hidden></div>
+<section id="filters" hidden></section>
+<main id="wall" aria-live="polite"></main>
+<footer>只读看板 · 分组：严重→重要→次要,组内序号倒序 · 数据来自 /api/issues.json</footer>
+<script>
+'use strict';
+
+/* ---------- 定级档值与条目序号(解析器 capability.py 同源):档序固定,序号 BUG-NNN ---------- */
+var GRADES = ['严重', '重要', '次要'];
+
+/* LOGIC-START */
+/* 纯函数区:无 DOM 依赖,可整段抽取独立断言 */
+
+/* 定级档序:严重0/重要1/次要2,未知档排最后(防御,解析器本应挡住) */
+function gradeIndex(g) {
+  var i = GRADES.indexOf(g);
+  return i === -1 ? GRADES.length : i;
+}
+
+/* BUG-NNN → 数值(序号倒序用);非数字段兜底 -1,绝不炸 */
+function numKey(n) {
+  var v = parseInt(String(n).slice(4), 10);
+  return isNaN(v) ? -1 : v;
+}
+
+/* 组内序号倒序:数值大者在前;同值按文本倒序兜底,保证确定性;
+   a/b 允许为 null(残条目防御),经 numKey/String 兜底绝不炸 */
+function numDesc(a, b) {
+  var ka = numKey(a && a.num), kb = numKey(b && b.num);
+  if (ka !== kb) return kb - ka;
+  var sa = String(a && a.num), sb = String(b && b.num);
+  return sa > sb ? -1 : (sa < sb ? 1 : 0);
+}
+
+/* 多值字段(类型/端)组内任一命中:条目该字段列表与已选值有交集才算命中 */
+function hasAny(list, picked) {
+  return (Array.isArray(list) ? list : []).some(function (v) {
+    return picked.indexOf(String(v)) !== -1;
+  });
+}
+
+/* 四组筛选,组间取交集:
+   定级单选(''=全部);类型/端多选(未选=不限,组内任一命中);
+   路径对 locations 全文不区分大小写子串(空=不限) */
+function matchIssue(r, sel) {
+  if (sel.grade !== '' && r.grade !== sel.grade) return false;
+  if (sel.types.length && !hasAny(r.types, sel.types)) return false;
+  if (sel.sides.length && !hasAny(r.sides, sel.sides)) return false;
+  if (sel.path) {
+    var needle = sel.path.toLowerCase();
+    var hit = (Array.isArray(r.locations) ? r.locations : []).some(function (loc) {
+      return String(loc).toLowerCase().indexOf(needle) !== -1;
+    });
+    if (!hit) return false;
+  }
+  return true;
+}
+
+function filterIssues(issues, sel) {
+  return (Array.isArray(issues) ? issues : []).filter(function (r) {
+    return matchIssue(r || {}, sel);
+  });
+}
+
+/* 分组:严重→重要→次要(组内 numDesc 倒序),只出有条目的组;
+   防御:档外定级条目归「其他」组垫底,绝不静默丢条目 */
+function groupIssues(issues) {
+  var sorted = (Array.isArray(issues) ? issues : []).slice().sort(numDesc);
+  var groups = GRADES.map(function (g) {
+    return { grade: g, items: sorted.filter(function (r) { return r && r.grade === g; }) };
+  }).filter(function (grp) { return grp.items.length; });
+  var rest = sorted.filter(function (r) { return !r || GRADES.indexOf(r.grade) === -1; });
+  if (rest.length) groups.push({ grade: '其他', items: rest });
+  return groups;
+}
+/* LOGIC-END */
+
+/* ---------- 页面状态 ---------- */
+var data = [];
+var sel = { grade: '', types: [], sides: [], path: '' }; // ''/空数组/空串 = 该组不限
+
+/* ---------- DOM 工具(数据一律走 textContent,杜绝条目内容注入 HTML) ---------- */
+function el(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+/* UI截图:仓库相对路径 → / 前缀站内 URL;逐段 encodeURIComponent,
+   '#'/'%'/'空白' 均不逃出路径语义;加载失败落一句路径文本,不静默;
+   不以 docs/mortise/ 开头的路径不合 schema(UI截图存需求夹 assets/),按无图处理返回 null */
+function shotNode(uiShot) {
+  var p = String(uiShot);
+  if (p.indexOf('docs/mortise/') !== 0) return null;
+  var box = el('div', null);
+  var img = document.createElement('img');
+  img.className = 'shot';
+  img.loading = 'lazy';
+  img.alt = p;
+  img.src = '/' + p.split('/').map(encodeURIComponent).join('/');
+  img.addEventListener('error', function () {
+    box.textContent = '';
+    box.appendChild(el('span', 'muted', '截图无法加载:' + p));
+  });
+  box.appendChild(img);
+  return box;
+}
+
+/* 可空字段行(影响面/修法):缺省显示「（未填）」,不出 'null' 字样 */
+function addRow(body, label, value) {
+  var empty = value === undefined || value === null || value === '';
+  var row = el('div', 'row');
+  row.appendChild(el('span', 'rlabel', label));
+  row.appendChild(el('span', 'rvalue' + (empty ? ' empty' : ''), empty ? '（未填）' : String(value)));
+  body.appendChild(row);
+}
+
+/* 列表字段(位置/现象与机制):空或缺键整节不渲染;步骤文本带「N. 」编号原样出 */
+function addList(body, heading, items, cls) {
+  var list = Array.isArray(items) ? items : [];
+  if (!list.length) return;
+  body.appendChild(el('h3', null, heading));
+  var ul = el('ul', cls);
+  list.forEach(function (it) { ul.appendChild(el('li', null, it === undefined || it === null ? '' : String(it))); });
+  body.appendChild(ul);
+}
+
+/* ---------- 筛选器 ---------- */
+/* 类型/端取值清单 = 数据首现序 ∪ 已选值(刷新后用户已选但数据暂无的值不丢) */
+function dimensionValues(key) {
+  var out = [];
+  data.forEach(function (r) {
+    (Array.isArray(r && r[key]) ? r[key] : []).forEach(function (v) {
+      v = String(v);
+      if (v && out.indexOf(v) === -1) out.push(v);
+    });
+  });
+  sel[key].forEach(function (v) { if (out.indexOf(v) === -1) out.push(v); });
+  return out;
+}
+
+function isChipActive(key, v) {
+  return key === 'grade' ? sel.grade === v : sel[key].indexOf(v) !== -1;
+}
+
+function chipRow(label, key, values) {
+  var row = el('div', 'fgroup');
+  row.appendChild(el('span', 'flabel', label));
+  var chips = el('div', 'chips');
+  values.forEach(function (v) {
+    var b = el('button', 'chip', key === 'grade' && v === '' ? '全部' : v);
+    b.type = 'button';
+    b.dataset.key = key;
+    b.dataset.val = v;
+    b.setAttribute('aria-pressed', isChipActive(key, v) ? 'true' : 'false');
+    chips.appendChild(b);
+  });
+  row.appendChild(chips);
+  return row;
+}
+
+function buildFilters() {
+  var box = document.getElementById('filters');
+  box.textContent = '';
+  var head = el('div', 'fhead');
+  head.appendChild(el('span', null, '筛选（定级单选;类型/端多选组内任一命中;各条件之间取交集）'));
+  var reset = el('button', null, '重置');
+  reset.type = 'button';
+  reset.id = 'reset';
+  reset.addEventListener('click', function () {
+    sel.grade = '';
+    sel.types = [];
+    sel.sides = [];
+    sel.path = '';
+    buildFilters();
+    render();
+  });
+  head.appendChild(reset);
+  box.appendChild(head);
+  box.appendChild(chipRow('定级', 'grade', [''].concat(GRADES)));
+  box.appendChild(chipRow('类型', 'types', dimensionValues('types')));
+  box.appendChild(chipRow('端', 'sides', dimensionValues('sides')));
+  var row = el('div', 'fgroup');
+  row.appendChild(el('span', 'flabel', '路径'));
+  var input = document.createElement('input');
+  input.type = 'search';
+  input.id = 'path-filter';
+  input.placeholder = '如 serve.py——对位置全文不区分大小写子串匹配';
+  input.value = sel.path;
+  input.addEventListener('input', function () {
+    sel.path = input.value;
+    render();
+  });
+  row.appendChild(input);
+  box.appendChild(row);
+  box.hidden = false;
+}
+
+/* 筛选点击委托:挂在持久的 #filters 节上,chip 点击只翻状态不重建(路径输入不丢焦点) */
+document.getElementById('filters').addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('button.chip') : null;
+  if (!b) return;
+  var key = b.dataset.key, v = b.dataset.val;
+  if (key === 'grade') { // 单选:改选即换,回「全部」点全部
+    sel.grade = v;
+    Array.prototype.forEach.call(
+      document.getElementById('filters').querySelectorAll('button.chip[data-key="grade"]'),
+      function (c) { c.setAttribute('aria-pressed', c.dataset.val === sel.grade ? 'true' : 'false'); });
+  } else {
+    var list = sel[key];
+    var at = list.indexOf(v);
+    if (at === -1) list.push(v); else list.splice(at, 1);
+    b.setAttribute('aria-pressed', at === -1 ? 'true' : 'false');
+  }
+  render();
+});
+
+/* ---------- 卡片 ---------- */
+/* 需求引用:md 链接 [需求名](docs/mortise/<夹名>/README.md) → 站内链接;其余形态按纯文本出。
+   URL 白名单:docs/mortise/ 前缀、无空白/引号/括号/尖括号、以 /README.md 结尾——不合规一律纯文本。 */
+function parseReqLink(v) {
+  if (typeof v !== 'string') return null;
+  var m = v.match(/^\[([^\[\]]+)\]\((docs\/mortise\/[^\s()"'<>]+\/README\.md)\)$/);
+  return m ? { text: m[1], url: m[2] } : null;
+}
+
+function cardNode(r) {
+  r = r || {};
+  var det = el('details', 'card');
+  det.dataset.num = String(r.num === undefined || r.num === null ? '' : r.num);
+
+  var sum = el('summary');
+  var head = el('div', 'ihead');
+  head.appendChild(el('span', 'inum', det.dataset.num));
+  head.appendChild(el('span', 'ititle', r.title === undefined || r.title === null ? '' : String(r.title)));
+  sum.appendChild(head);
+  var badges = el('div', 'badges');
+  if (r.grade !== undefined && r.grade !== null && r.grade !== '') {
+    badges.appendChild(el('span', 'grade g' + gradeIndex(r.grade), String(r.grade)));
+  }
+  (Array.isArray(r.types) ? r.types : []).forEach(function (t) {
+    badges.appendChild(el('span', 'type', t === undefined || t === null ? '' : String(t)));
+  });
+  (Array.isArray(r.sides) ? r.sides : []).forEach(function (s) {
+    badges.appendChild(el('span', 'side', s === undefined || s === null ? '' : String(s)));
+  });
+  sum.appendChild(badges);
+  det.appendChild(sum);
+
+  var body = el('div', 'body');
+  addRow(body, '定级依据', r.grade_reason);
+  addList(body, '位置', r.locations, 'locs');
+  addList(body, '现象与机制', r.mechanism_steps, 'steps');
+  addRow(body, '影响面', r.impact);
+  addRow(body, '修法', r.fix);
+  addRow(body, '核验', r.verification);
+  var reqLink = parseReqLink(r.requirement);
+  if (reqLink) {
+    var rrow = el('div', 'row');
+    rrow.appendChild(el('span', 'rlabel', '需求引用'));
+    var rv = el('span', 'rvalue');
+    var ra = document.createElement('a');
+    ra.href = '/' + reqLink.url;
+    ra.target = '_blank';
+    ra.rel = 'noopener';
+    ra.textContent = reqLink.text;
+    rv.appendChild(ra);
+    rrow.appendChild(rv);
+    body.appendChild(rrow);
+  } else {
+    addRow(body, '需求引用', r.requirement);
+  }
+  var shot = r.ui_shot ? shotNode(r.ui_shot) : null;
+  if (shot) {
+    body.appendChild(el('h3', null, 'UI截图'));
+    body.appendChild(shot);
+  }
+  det.appendChild(body);
+  return det;
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  var wall = document.getElementById('wall');
+  var openSeen = {}; // 筛选重排后保住已展开的卡片
+  Array.prototype.forEach.call(wall.querySelectorAll('details.card[open]'), function (d) {
+    openSeen[d.dataset.num] = true;
+  });
+  var rows = filterIssues(data, sel);
+  wall.textContent = '';
+  if (!rows.length) {
+    wall.appendChild(el('p', 'none', '无匹配条目——试试「重置」放宽筛选。'));
+  } else {
+    groupIssues(rows).forEach(function (grp) {
+      var sec = el('section', 'group');
+      var h = el('h2', null, grp.grade);
+      h.appendChild(el('span', 'gcount', '（' + grp.items.length + ' 条）'));
+      sec.appendChild(h);
+      var cards = el('div', 'cards');
+      grp.items.forEach(function (r) {
+        var d = cardNode(r);
+        if (openSeen[d.dataset.num]) d.open = true;
+        cards.appendChild(d);
+      });
+      sec.appendChild(cards);
+      wall.appendChild(sec);
+    });
+  }
+  document.getElementById('count').textContent = '显示 ' + rows.length + ' / 共 ' + data.length + ' 条';
+}
+
+/* ---------- 数据加载 ---------- */
+function showBanner(msg, isErr) {
+  var b = document.getElementById('banner');
+  b.textContent = msg;
+  b.className = isErr ? 'err' : 'info';
+  b.hidden = false;
+}
+
+function hideBanner() {
+  var b = document.getElementById('banner');
+  b.hidden = true;
+  b.textContent = '';
+  b.className = '';
+}
+
+function load() {
+  fetch('/api/issues.json').then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }).then(function (payload) {
+    data = payload && Array.isArray(payload.issues) ? payload.issues : [];
+    if (!data.length) { // 空库空态:藏筛选、清板面、一句提示
+      document.getElementById('filters').hidden = true;
+      document.getElementById('filters').textContent = '';
+      document.getElementById('wall').textContent = '';
+      document.getElementById('count').textContent = '共 0 条';
+      showBanner('docs/mortise/issues.md 暂无问题记录(记下第一个问题后点「刷新」)。', false);
+      return;
+    }
+    hideBanner();
+    buildFilters();
+    render();
+  }).catch(function (err) {
+    document.getElementById('count').textContent = '加载失败';
+    showBanner('加载失败:' + (err && err.message ? err.message : String(err))
+      + '——确认在仓库根运行 serve.py 后点「刷新」重试。', true);
+  });
+}
+
+document.getElementById('refresh').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

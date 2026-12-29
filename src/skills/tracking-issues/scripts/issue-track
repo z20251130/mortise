@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# issue-track —— 问题账本 docs/mortise/issues.md 的唯一写入口。
+#
+# 条目格式冻结,改动须同改三处:tracking-issues skill、本脚本、
+# viewing-ledger-board 技能目录下的 board/capabilities/issues/
+# (解析器 capability.py 与页面 page.html)。
+# 账本纯数据零说明,本脚本不写任何说明性内容。
+#
+# 用法:
+#   issue-track add <payload.json>     沉淀一条问题,stdout 打印分配的 BUG-NNN
+#   issue-track resolve <BUG-NNN>      解决即删除该条目,stdout 打印 removed <BUG-NNN>
+#
+# payload JSON 键＝条目 schema 中文字段名:
+#   必填  标题、定级(严重/重要/次要)、定级依据、类型、端、位置、现象与机制、核验
+#   可省  影响面、修法、UI截图、需求引用(缺省/null/空串一律不写字段行;无所属需求时省略)
+#   类型/端/位置/现象与机制 为非空字符串数组,其余为非空字符串;任何值不得含换行。
+#   解析器对空值/漏缩进静默出空列表而非残条目,本脚本(写侧)是唯一防线:
+#   必填值必须非空、缩进恒两个空格、类型/端元素不得含「、」(回读会被拆散)。
+#
+# 账本格式(与解析器同口径):
+#   首行水位行「- 水位：BUG-NNN」非条目;「## BUG-NNN 标题」起条目;
+#   字段行「- 字段：值」全角冒号,顺序冻结:定级、定级依据、类型、端、位置、
+#   现象与机制、影响面、修法、核验、需求引用、UI截图;
+#   类型/端一行顿号多值;位置为两空格缩进「- 」列表项;
+#   现象与机制为两空格缩进「N. 」编号步骤(编号由本脚本生成)。
+#
+# 序号:账本不存在(或为空)即自举;已存在无水位行(存量/他格式)先补写水位行
+#   (取既有最大 BUG-NNN)再分配;新序号＝max(水位,既有最大条目序号)＋1,
+#   不复用已删序号;写后水位行＝新序号。resolve 不动水位行。
+#
+# 失败一律 exit 2 并 stderr 中文点名;写账本走临时文件＋os.replace 原子替换,绝不半写。
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'EOF'
+用法:
+  issue-track add <payload.json>     沉淀一条问题(stdout 打印分配的 BUG-NNN)
+  issue-track resolve <BUG-NNN>      解决即删除该条目(stdout 打印 removed <BUG-NNN>)
+payload 键＝条目字段中文名;必填: 标题 定级(严重/重要/次要) 定级依据 类型 端 位置 现象与机制 核验
+可省: 影响面 修法 UI截图 需求引用;类型/端/位置/现象与机制 为字符串数组,其余为字符串
+EOF
+}
+
+if (($# != 2)); then
+    usage
+    exit 2
+fi
+case $1 in
+add | resolve) ;;
+*)
+    usage
+    exit 2
+    ;;
+esac
+
+exec python3 - "$@" <<'PY'
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+PROG = 'issue-track'
+GRADES = ('严重', '重要', '次要')
+# 字段顺序冻结(与解析器/页面/skill 四方同一套);标题在条目标题行,不入字段行
+REQUIRED_STR = ('标题', '定级', '定级依据', '核验')
+REQUIRED_LIST = ('类型', '端', '位置', '现象与机制')
+OPTIONAL_STR = ('影响面', '修法', 'UI截图', '需求引用')
+JOIN_FIELDS = ('类型', '端')  # 一行顿号多值,元素含「、」回读即拆散
+WATERMARK_RE = re.compile(r'^- 水位：BUG-(\d+)\s*$')
+HEADING_RE = re.compile(r'^## (BUG-\d+)(?:\s+(.*))?$')
+NUM_RE = re.compile(r'^BUG-\d+$')
+
+
+def fail(msg):
+    print(f'{PROG}: {msg}', file=sys.stderr)
+    sys.exit(2)
+
+
+def repo_root():
+    try:
+        # 不用 text=True:路径可能含非 ASCII(如中文目录名),locale 非 UTF-8 时会解码失败;
+        # git 原样输出路径字节,这里显式按 UTF-8 解
+        proc = subprocess.run(['git', 'rev-parse', '--show-toplevel'],
+                              capture_output=True)
+    except OSError:
+        fail('无法运行 git,定位仓库根需要 git(须在问题账本所在仓库内运行)')
+    if proc.returncode != 0:
+        fail(f'须在问题账本所在 git 仓库内运行(当前目录: {os.getcwd()})')
+    return Path(proc.stdout.decode('utf-8').strip())
+
+
+def load_payload(arg):
+    path = Path(arg)
+    if not path.is_file():
+        fail(f'payload 文件不存在: {arg}')
+    try:
+        raw = path.read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError):
+        fail(f'payload 无法按 UTF-8 文本读取: {arg}')
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        fail(f'payload 不是合法 JSON: {arg}({exc})')
+    if not isinstance(data, dict):
+        fail('payload 须为 JSON 对象(键＝条目字段中文名)')
+    return data
+
+
+def check_text(field, value):
+    """单值防线:非空字符串、不含任何断行(\n、\r 与 splitlines 族,一行一字段,
+    断行即残行);两侧空白规整。"""
+    if not isinstance(value, str) or not value.strip():
+        fail(f'字段值须为非空字符串: {field}')
+    if '\n' in value or '\r' in value or len(value.splitlines()) != 1:
+        fail(f'字段值不得含换行(一行一字段,换行会静默截断成残行): {field}')
+    return value.strip()
+
+
+def validate(payload):
+    """payload → 组装用规整字典。缺字段/未知键/空值/换行/顿号污染一律在此拒绝。"""
+    known = set(REQUIRED_STR) | set(REQUIRED_LIST) | set(OPTIONAL_STR)
+    unknown = sorted(set(payload) - known)
+    if unknown:
+        fail('payload 含未知字段(检查键名是否写错): ' + '、'.join(unknown))
+    missing = [f for f in REQUIRED_STR + REQUIRED_LIST if f not in payload]
+    if missing:
+        fail('payload 缺必填字段: ' + '、'.join(missing))
+    norm = {f: check_text(f, payload[f]) for f in REQUIRED_STR}
+    for field in REQUIRED_LIST:
+        value = payload[field]
+        if not isinstance(value, list) or not value:
+            fail(f'字段值须为非空字符串数组: {field}')
+        items = [check_text(field, item) for item in value]
+        if field in JOIN_FIELDS and any('、' in item for item in items):
+            fail(f'该字段一行顿号多值,元素本身不得含「、」(回读会被拆散): {field}')
+        norm[field] = items
+    if norm['定级'] not in GRADES:
+        fail(f'定级非法(应为 {"、".join(GRADES)} 之一): {norm["定级"]}')
+    for field in OPTIONAL_STR:
+        value = payload.get(field)
+        norm[field] = check_text(field, value) if value else ''
+    return norm
+
+
+def assemble(num_text, n):
+    """条目块文本(无结尾换行)。字段顺序冻结;列表项与编号步骤恒两空格缩进。"""
+    lines = [f'## {num_text} {n["标题"]}', '']
+    lines.append(f'- 定级：{n["定级"]}')
+    lines.append(f'- 定级依据：{n["定级依据"]}')
+    lines.append('- 类型：' + '、'.join(n['类型']))
+    lines.append('- 端：' + '、'.join(n['端']))
+    lines.append('- 位置：')
+    lines.extend(f'  - {item}' for item in n['位置'])
+    lines.append('- 现象与机制：')
+    lines.extend(f'  {no}. {step}' for no, step in enumerate(n['现象与机制'], 1))
+    for field in ('影响面', '修法'):
+        if n[field]:
+            lines.append(f'- {field}：{n[field]}')
+    lines.append(f'- 核验：{n["核验"]}')
+    if n['需求引用']:
+        lines.append(f'- 需求引用：{n["需求引用"]}')
+    if n['UI截图']:
+        lines.append(f'- UI截图：{n["UI截图"]}')
+    return '\n'.join(lines)
+
+
+def read_ledger(path):
+    try:
+        return path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError):
+        fail(f'账本存在但无法按 UTF-8 文本读取: {path}')
+
+
+def write_ledger(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f'.{path.name}.tmp.{os.getpid()}'
+    try:
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(content)
+        os.replace(tmp, path)
+    except OSError:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        fail(f'写账本失败: {path}')
+
+
+def max_entry_num(lines):
+    top = 0
+    for line in lines:
+        m = HEADING_RE.match(line)
+        if m:
+            top = max(top, int(m.group(1)[4:]))
+    return top
+
+
+def cmd_add(payload_arg):
+    norm = validate(load_payload(payload_arg))
+    path = repo_root() / 'docs' / 'mortise' / 'issues.md'
+    lines = (read_ledger(path) or '').splitlines()
+    wm = WATERMARK_RE.match(lines[0]) if lines else None
+    num = max(int(wm.group(1)) if wm else 0, max_entry_num(lines)) + 1
+    num_text = f'BUG-{num:03d}'
+    if wm:
+        lines[0] = f'- 水位：{num_text}'
+    else:
+        lines = [f'- 水位：{num_text}', ''] + lines
+    base = '\n'.join(lines).rstrip('\n')  # 既有内容除结尾换行规整外一字节不动
+    write_ledger(path, f'{base}\n\n{assemble(num_text, norm)}\n')
+    print(num_text)
+
+
+def cmd_resolve(target):
+    if not NUM_RE.match(target):
+        fail(f'序号须为 BUG-NNN 形式: {target}')
+    path = repo_root() / 'docs' / 'mortise' / 'issues.md'
+    text = read_ledger(path)
+    if text is None:
+        fail(f'账本不存在,没有可解决条目: {target}')
+    lines = text.splitlines()
+    headings = [i for i, line in enumerate(lines) if HEADING_RE.match(line)]
+    hits = [i for i in headings if HEADING_RE.match(lines[i]).group(1) == target]
+    if not hits:
+        fail(f'账本中没有该条目: {target}')
+    drop = set()
+    for i in hits:  # 删至下一条目标题或 EOF(残条目不阻拦,标题行即定位)
+        nxt = min((j for j in headings if j > i), default=len(lines))
+        drop.update(range(i, nxt))
+    kept = '\n'.join(line for i, line in enumerate(lines) if i not in drop)
+    kept = kept.rstrip('\n')  # 水位行与未删条目逐字节保留,仅结尾规整成单换行
+    write_ledger(path, kept + '\n' if kept else '')
+    print(f'removed {target}')
+
+
+def main():
+    command, arg = sys.argv[1], sys.argv[2]
+    if command == 'add':
+        cmd_add(arg)
+    elif command == 'resolve':
+        cmd_resolve(arg)
+    else:  # bash 入口已拦截,兜底
+        fail(f'未知子命令: {command}')
+
+
+main()
+PY
