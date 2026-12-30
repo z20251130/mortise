@@ -143,23 +143,23 @@
 - Consumes: Task 2 的 `seats/orca/manifest.json`（清单契约，安装器唯一数据输入）；Task 1 报告的成功判定规则；`scripts/build.py`（仅以子进程 `python3 <root>/scripts/build.py --root <root>` 调用，标准输出与错误透传，严禁 import 其内部函数）。
 - Produces: `python3 scripts/install.py [--root DIR] [--dry-run] [--agent <id>] [--json]`。退出码：`0` 全部阶段完成；`1` 失败（任何 `orca` 调用失败、构建失败、清单缺失且为 `--dry-run`）；`2` 部分完成（构建与登记已做，出卡阶段因不在 Bot 聊天里而跳过，且确有未建岗位）。`--root` 缺省为脚本所在仓根（与 `build.py` 同法推导），与当前工作目录无关。`--dry-run`：不构建、不登记、不出卡，只读 `repo list` / `bot list`，打印每条将执行的命令与每个跳过项及原因，汇总「本次登记 / 本次出卡」改显示「将登记 / 将出卡」，退出码 0（清单缺失或 `orca` 不可用除外；清单缺失报错退出 1，提示去掉 `--dry-run` 或先跑构建）。`--agent <id>` 给出时透传给每一条 `bot create --offer`，不给时不传。`--json` 最后输出一个对象到 stdout（失败时也输出，`error` 非空，退出码不变），字段固定为：`root`、`version`（含 `commit`、`branch`、`dirty` 三字段，取不到时为 `null`）、`dryRun`、`built`、`registered`、`alreadyRegistered`、`offered`、`alreadyBuilt`、`staleCharters`、`pendingOffers`、`staleRegistrations`、`inBotChat`、`offersSkipped`、`error`（`null` 或含 `stage`、`command`、`message` 三字段的对象）；数组字段按清单顺序，`--dry-run` 时 `registered` / `offered` 填将要执行的 id。
 
-- [ ] **Step 1: 在 `tests/test_install.py` 搭桩基并编写失败用例**
+- [x] **Step 1: 在 `tests/test_install.py` 搭桩基并编写失败用例**
 
 桩方式由构建者二选一：经 `ORCA_CLI_COMMAND` 指向临时目录里的桩脚本，或向入口函数注入命令路径；桩按参数返回预置的 `repo list` / `bot list` / `repo add` / `bot create` 结果并记录每次调用；全套件不得调用真实 `orca`。至少覆盖 spec 点名的场景：①全新机器（登记 0、Bot 0，在 Bot 聊天里）：9 次 `repo add`、9 次 `bot create --offer`，参数逐项正确（绝对路径、`--kind folder`、名称、负责内容、无 `--agent`），stdout 含 9 行 `[登记]` 与 9 行 `[出卡]` 进度，退出 0；②重跑（登记 9、Bot 9）：0 次写调用，退出 0；③补装（登记 9、Bot 8）：恰 1 次 `bot create`，退出 0；④纯终端（无 `ORCA_AGENT_SESSION_ID`，有未建岗位）：0 次 `bot create`，退出 2，stdout 含「在任一 Orca Bot 的聊天里」；⑤纯终端且无未建岗位：退出 0；⑥`--dry-run`：0 次写调用，输出含将执行的命令；⑦`--agent codex`：每条 `bot create` 含 `--agent codex`；⑧`orca` 不在 PATH：退出 1 且桩未被调用；⑨`repo list` 失败：退出 1 且构建桩未被调用；⑩第 3 个 `repo add` 失败：退出 1，其后的 `repo add` 与全部 `bot create` 未被调用，stdout 含前 2 个「本次登记」；⑪`bot create` 返回 `bot's chat` 拒绝：剩余记「待出卡」，退出 2；⑫`bot create` 返回 `Unknown flag`：退出 1，stderr 含「请更新 Orca」；⑬清单损坏（非 JSON）：退出 1；⑭章程过期（某已建 Bot `specialty` 与清单 `purpose` 不同）：汇总标「已建·章程过期」、「下一步」含该岗位 purpose 全文、`staleCharters` 含该 id、无写调用、退出 0；`specialty` 为空 → 标「已建·章程无法核对」；⑮过期登记（`repo list` 含 `<root>/seats/orca/old-seat`）：汇总末尾列出该路径、`staleRegistrations` 含它、无写调用；⑯版本行：git 桩可用时含短哈希，git 不可用时含「版本未知」且不算失败。
 
-- [ ] **Step 2: 确认 RED**
+- [x] **Step 2: 确认 RED**
 
 `python3 -m unittest tests.test_install -v` 新用例全部失败（`scripts/install.py` 尚不存在）。
 
-- [ ] **Step 3: 实现 `scripts/install.py`**
+- [x] **Step 3: 实现 `scripts/install.py`**
 
 四阶段状态机，顺序固定，任一阶段失败即停止后续：**阶段 0 预检**——`shutil.which(<orca 命令>)` 找不到 → stderr「未找到 orca 命令，请确认 Orca 已安装且在 PATH 中」退出 1（此前不做任何事）；`orca repo list --json` 失败 → stderr 贴错误原文并提示「Orca 运行时不可达，先打开 Orca」退出 1；记 `inBotChat = bool(os.environ.get("ORCA_AGENT_SESSION_ID"))`。**阶段 1 构建**——子进程运行 `python3 <root>/scripts/build.py --root <root>` 透传输出，非零退出 1；读 `seats/orca/manifest.json`，读不到或非合法 JSON → stderr「清单缺失或损坏，请重跑构建」退出 1；`--dry-run` 跳过本阶段（清单缺失按前句退出 1）。**阶段 2 登记**——`result.repos[].path` 逐个 `os.path.realpath` 得集合 S；清单每项 `abs = realpath(root / path)`，`abs ∈ S` 记「已登记」；否则 `orca repo add --path <abs> --kind folder --json`（成功判定按 Global Constraints 统一规则），失败 → stderr 贴命令与错误原文退出 1；S 中位于 `realpath(root)/seats/orca/` 之下但目录名不在清单 id 集合的条目记「过期登记」，只在汇总提示。**阶段 3 出卡**——先 `orca bot list --json`（失败退出 1；纯终端亦可调用），取 `name` 集合 N 与 `specialty`；清单每项：`name ∈ N` 记「已建」不动（未点 Create bot 的卡片不在 N，重跑再出一张旧的忽略），并 `strip()` 后精确比对 `specialty` 与清单 `purpose`——相同「已建」、不同「已建·章程过期」、缺失或空「已建·章程无法核对」；`name ∉ N` 且不在 Bot 聊天 → 记「待出卡」、`offersSkipped = true`；`name ∉ N` 且在 Bot 聊天 → `orca bot create --offer --name <name> --purpose <purpose> [--agent <id>] --json`：`ok: true` 且 `result.offered: true` 记「本次出卡」；`ok: false` 且 `error.code == "invalid_argument"` 且消息含 `bot's chat` → 该岗位与其后未建岗位记「待出卡」、`offersSkipped = true`、不算失败；其他失败 → stderr 贴命令与错误原文退出 1，错误文本含 `Unknown command` 或 `Unknown flag` 时追加「当前 Orca 不支持 bot create --offer，请更新 Orca 后重试」。**阶段 4 汇总**——中文 stdout（`--json` 时不打印进度行与表格只输出 JSON）：阶段 2/3 每次写调用先打印进度行 `[登记] <岗位id> → 已登记` / `[出卡] <岗位名> → 卡片已出`（`--dry-run` 为 `[将登记]` / `[将出卡]`）；表格首行含 root、版本短哈希、分支、dirty 标记（git 三只读命令任一失败写「非 git 检出，版本未知」不算失败）；「项目」列 `已登记 / 本次登记`，「Bot」列 `已建 / 已建·章程过期 / 已建·章程无法核对 / 本次出卡 / 待出卡`，「下一步」列按 spec（「本次出卡」写点 Create bot 与关联项目两步，「已建·章程过期」写改章程指引并给该岗位 purpose 全文，「待出卡」写在 Bot 聊天里运行的命令，其余 `—`）；退出码在此裁定：存在「待出卡」→ 2，否则 0（章程过期与过期登记不影响退出码）；`offersSkipped` 为真末尾单独一行打印同一条命令；存在过期登记末尾列出路径。失败输出：stderr 贴失败阶段名、完整命令、Orca 错误原文；stdout 打印已完成部分；末尾「修复后重新运行同一命令即可从断点继续」。实现约束照 Global Constraints（列表传参 + utf-8、`ORCA_CLI_COMMAND` 缺省 `orca`、不读写 `~/.orca/`、只用四条子命令、git 三条只读命令、不 import 构建器）。
 
-- [ ] **Step 4: 确认 GREEN 并全量回归**
+- [x] **Step 4: 确认 GREEN 并全量回归**
 
 `python3 -m unittest tests.test_install -v` 全绿；`bash tests/run-all.sh` 退出 0（`ALL GREEN`）。
 
-- [ ] **Step 5: 真机只读冒烟并交付报告**
+- [x] **Step 5: 真机只读冒烟并交付报告**
 
 本机真机跑 `python3 scripts/install.py --dry-run --json`：退出 0、JSON 字段齐全、零写调用（9 岗已登记、9 Bot 已建应全显「已登记 / 已建」，统筹官按其旧版章程预期显示「已建·章程过期」——此观察记入报告供交付后验收比对，不作为本任务判据）。完整报告写入任务交付报告（改动文件、测试摘要、冒烟输出摘要、疑虑）。
 
