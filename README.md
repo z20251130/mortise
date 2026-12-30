@@ -22,7 +22,7 @@ Mortise 是一套 **9 个岗位的软件工程纪律**：统筹官、需求梳�
 
 把下面整段提示词发给任一 Orca Bot，剩下的它来做。前提：这台机器有 `git` 与 `python3`，Orca 提供 `orca bot create --offer`（本机 Orca 1.4.327 验证）。
 
-**① 复制提示词**（想装到别处，把其中的 `~/mortise` 改成你的目录）：
+**① 复制提示词**（安装目录固定为 `~/mortise`）：
 
 ```text
 请把 Mortise 安装到这台机器的 Orca 里。
@@ -40,13 +40,13 @@ Mortise 是一套 **9 个岗位的软件工程纪律**：统筹官、需求梳�
 
 ### 备选：手动安装
 
-不想用提示词或脚本不可用时按此手动，四步做一次即可。`<Mortise 目录>` 都指你机器上克隆出的本仓根目录的绝对路径，用时换成真实路径。
+不想用提示词或脚本不可用时按此手动，四步做一次即可。目录固定为 `~/mortise`。
 
-1. **拿代码并构建**：把本仓库拉到你机器上（`git clone`；已有的 `git pull`），在本仓根目录跑 `python3 scripts/build.py`，得到 `seats/orca/` 下的 9 个岗位包。
+1. **拿代码并构建**：把本仓库拉到 `~/mortise`（`git clone`；已有的 `git pull`），在本仓根目录跑 `python3 scripts/build.py`，得到 `seats/orca/` 下的 9 个岗位包。
 2. **登记项目**：每个岗位包登记成一个 Orca 项目，九个岗位各跑一次。命令里的 `<岗位id>` 就是九个岗位文件夹名，和下面负责内容表的九个岗位一一对应：`coordinator`、`analyst`、`architect`、`developer`、`debugger`、`reviewer`、`auditor`、`skill-writer`、`ux-designer`。
 
 ```bash
-orca repo add --path <Mortise 目录>/seats/orca/<岗位id> --kind folder
+orca repo add --path ~/mortise/seats/orca/<岗位id> --kind folder
 ```
 
 3. **建 Bot**：每个岗位建一个 Bot。名称填速查表里的岗位名，建 Bot 时负责内容从下表原样填入，整格原样复制。Bot 用哪个 agent 由你选。
@@ -73,7 +73,7 @@ Orca 会把负责内容写进 Bot 的章程，并在后面自动加一节它自�
 
 ## 更新
 
-把上面那段安装提示词再发一次给任一 Orca Bot 即可：Bot 会 `git pull` 并重跑安装脚本（只跑 `python3 scripts/build.py` 也行）。新增岗位会被自动登记并出卡；某个 Bot 的章程还是旧版时，结果表会把它标成「章程过期」并打印新的负责内容，到该 Bot 的设置里改章程，或者直接对它说。如果这次更新改了负责内容表里的话，同样照结果表的提示处理。
+更新是一条固定命令：让任一 Orca Bot 跑 `python3 ~/mortise/scripts/update.py`，把它打印的「Mortise 更新结果」原样转给你，一行都不要省。脚本会检查远端、有更新才拉取（只快进，拉不动就停下并把 git 的输出发给你），然后重建并登记新岗位、出卡，最后列出哪些岗位包的技能有更新（已自动生效）、哪些要你动手——章程是旧版的 Bot（到它的设置里改第一段，或者直接对它说）、新增岗位的建卡与关联项目、指向别处的旧登记。**如果这次更新改了负责内容表里的话**，照「要你动手」的提示处理；提示找不到文件就先按上面「在 Orca 里安装」装一次。
 
 ## 本地台账看板
 
@@ -81,8 +81,8 @@ Orca 会把负责内容写进 Bot 的章程，并在后面自动加一节它自�
 
 ```bash
 cd <你的目标仓库根>
-python3 <Mortise 目录>/seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py                        # 默认仅监听本机 127.0.0.1:28079，端口被占自动递增
-python3 <Mortise 目录>/seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py --host 0.0.0.0         # 开放局域网其他设备访问
+python3 ~/mortise/seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py                        # 默认仅监听本机 127.0.0.1:28079，端口被占自动递增
+python3 ~/mortise/seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py --host 0.0.0.0         # 开放局域网其他设备访问
 ```
 
 看板只读解析目标仓库的 `docs/mortise/` 研发档案；白名单外一律 404。默认仅绑定本机回环地址 `127.0.0.1`；传 `--host 0.0.0.0` 时同一局域网内的其他设备可直接访问启动时打印的地址——仅限可信内网使用，不要暴露到公网。

@@ -6,7 +6,7 @@
 
 - **`src/` 是唯一手工维护区**：角色注册表（`src/roles.json`）、技能模块（`src/skills/`，含统筹官的看板技能 `viewing-ledger-board` 及其 `board/` 服务）、开场技能模板（`src/harness/using-mortise.md.tmpl`）。
 - **生成物绝不手改**：`seats/orca/<id>/`（每岗位一个岗位包，里面是 `.agents/skills/` 技能）全部由构建器输出，手工改动会在下一次 `build --check` 中报漂移、缺失或多余文件。
-- **Bot 的章程不由本仓生成模板文件**：它是建 Bot 时填的负责内容，真源在 `src/bot-charters.json`，README 表格与之一致由测试守护；`scripts/install.py` 经 Orca 出卡时自动填入。安装入口是 README「在 Orca 里安装」里的提示词，其要素由 `tests/test_readme.py` 锚点守护——改提示词先改锚点。
+- **Bot 的章程不由本仓生成模板文件**：它是建 Bot 时填的负责内容，真源在 `src/bot-charters.json`，README 表格与之一致由测试守护；`scripts/install.py` 经 Orca 出卡时自动填入。安装入口是 README「在 Orca 里安装」里的提示词，其要素由 `tests/test_readme.py` 锚点守护——改提示词先改锚点。更新入口是 `scripts/update.py`，其 README 要素同由 `tests/test_readme.py` 锚点守护。
 - **旧插件外壳不得回来**：`roles/`、`.claude-plugin/`、`.agents/plugins/` 与 `src/project.json` 是已删除的插件外壳，任何改动都不得把它们带回来。
 - **增删角色只走 `src/roles.json`**：加一段角色声明（或删一段），其余全由构建器处理；被删岗位的包会在下一次构建时随 `seats/` 整体换掉，不残留。
 
@@ -23,7 +23,7 @@
 
 - 不手改 `seats/**`（见上）。
 - 旧插件外壳 `roles/`、`.claude-plugin/`、`.agents/plugins/`、`src/project.json` 不得回来（见上）。
-- 不修改本仓以外的任何文件。安装器对 Orca 的改动全部经 `orca` CLI，不直接写 `~/.orca/`。
+- 不修改本仓以外的任何文件。安装器对 Orca 的改动全部经 `orca` CLI，不直接写 `~/.orca/`。更新器只在本仓检出内执行 `git fetch` 与 `git pull --ff-only`，失败即停并把 git 输出贴给用户。
 
 ## 七条内容红线
 
@@ -52,6 +52,8 @@ mortise/
 ├── README.md / AGENTS.md / LICENSE     # 手写文档与许可证
 ├── scripts/build.py                    # 声明式构建器（--check 校验零漂移）
 ├── scripts/install.py                  # 一键安装器（构建→登记→出卡→汇总）
+├── scripts/update.py                   # 更新器（fetch → ff-only pull → 调安装器 → 比对基线 → 报告）
+├── .install-state.json                 # [运行时] 安装基线（git 忽略）
 ├── src/                                # [唯一真源] roles.json + bot-charters.json + skills/ + harness/
 ├── seats/orca/<id>/                    # [生成] 9 个 Orca 岗位包（只有 .agents/skills/）
 ├── seats/orca/manifest.json            # [生成] 岗位清单（安装器的数据输入）

@@ -73,12 +73,15 @@ class ReadmeTests(unittest.TestCase):
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
         for needle in (
             "scripts/install.py",
+            "scripts/update.py",
+            "Mortise 更新结果",
+            "安装目录固定为",
             "备选：手动安装",
             "请把 Mortise 安装到这台机器的 Orca 里",
             "git clone https://github.com/z20251130/mortise.git",
             "一行都不要省",
             "对每张标「本次出卡」的卡片点 Create bot",
-            "orca repo add --path <Mortise 目录>/seats/orca/<岗位id> --kind folder",
+            "orca repo add --path ~/mortise/seats/orca/<岗位id> --kind folder",
             "关联项目",
             "只关联自己岗位的项目",
             "设置 → 技能 → 关联项目",
@@ -97,6 +100,7 @@ class ReadmeTests(unittest.TestCase):
             "四宿主安装", "/plugin marketplace add", "<统筹官插件路径>",
             "落座", "SOUL.md", "before-mortise",
             "版本库红线一句话", "--port 28080",
+            "~/.mortise", "想装到别处", "<Mortise 目录>",
             "7 个岗位", "七个角色", "七个岗位",
             "8 个岗位", "八个岗位", "八个角色速查",
         ):
@@ -116,6 +120,8 @@ class ReadmeTests(unittest.TestCase):
             "不修改本仓以外的任何文件",
             "src/bot-charters.json",
             "scripts/install.py",
+            "scripts/update.py",
+            ".install-state.json",
             "除统筹官外的 8 个岗位包",
             "9 个 Orca 岗位包",
         ):
