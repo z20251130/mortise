@@ -451,6 +451,14 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             self.assertNotIn("tools.md", charter, rid)
             self.assertNotIn("插件", charter, rid)
 
+    def test_charter_skill_in_each_seat_demands_final_message_answers(self):
+        """每个岗位章程都要求把回答、提问与证据写进最终消息（需求 20261230190912 验收 3）。"""
+        for rid in ROLE_IDS:
+            charter = (
+                MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn("写进最终消息", charter, rid)
+
 
 if __name__ == "__main__":
     unittest.main()

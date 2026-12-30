@@ -1,202 +1,172 @@
 # harness 最终消息规则 Implementation Plan
 
-> **给执行者：** 按调用方选定的方式逐任务实现本计划（逐任务交接或按章节连续实现）。步骤使用复选框（`- [ ]`）语法跟踪。执行顺序 Task 1 → 2 → 3 → 4：Task 1 写出的两个守测方法分别是 Task 2 与 Task 3 的红绿基线，不得先改源文。每次改动 `src/` 后必须先 `python3 scripts/build.py` 重建再跑验证（`tests/run-all.sh` 第一步就是 `build --check`，不重建必红）。每个任务交付时全部改动保持未提交，不执行任何 `git commit`、切分支、合并或推送，入库由统筹官统一按台账提交模式执行。本计划与需求 20261230173439（一键安装）无文件交集、互不依赖；两份计划不并发改仓、由统筹官统一串行派工，本计划不为此设计任何机制——一键安装是否已入库不影响本计划任何步骤。
+> **给执行者：** 按调用方选定的方式逐任务实现本计划（逐任务交接或按章节连续实现）。步骤使用复选框（`- [ ]`）语法跟踪；每个任务交付时全部改动保持未提交状态，不执行任何 `git commit`，入库由统筹官统一按台账提交模式执行。执行顺序 Task 1 → 2 → 3（Task 2 依赖 Task 1 的 RED 证据；Task 3 依赖 Task 1–2 的改动），同一时间只允许一个执行角色改仓内文件。
 
-**Goal:** 在 9 个岗位章程的唯一模板 `src/harness/using-mortise.md.tmpl` 加两条「最终消息」纪律（「流程优先铁律」段末一句 + 「危险信号」表末一行），并同步 `src/skills/verification-before-completion/SKILL.md` 闸门函数的证据措辞；重建后 9 个岗位包同步生效，新增守测钉死落位，`bash tests/run-all.sh` 全绿、`python3 scripts/build.py --check` 零漂移。已开的会话不受影响，下一个新会话起按新规矩走。
+**Goal:** 把「回答、提问与证据一律写进最终消息」写进所有岗位的开场模板与完工闸门技能：`src/harness/using-mortise.md.tmpl`「流程优先铁律」段末加一句、「危险信号」表末加一行（两句逐字取自 spec 详细设计 1–2）；`src/skills/verification-before-completion/SKILL.md` 闸门第五步改为「在最终消息里携带证据陈述」并同步正文对应处；`tests/test_isolation_and_harnesses.py` 新增断言守护 9 个岗位包的 `using-mortise` 都含「写进最终消息」。重建后 9 个岗位包同步，`bash tests/run-all.sh` 全绿，`python3 scripts/build.py --check` 零漂移。
 
-**Architecture:** 岗位章程由单模板 `using-mortise.md.tmpl` 按 `src/roles.json` 渲染进每个 `seats/orca/<岗位id>/.agents/skills/using-mortise/SKILL.md`，`verification-before-completion` 以逐字节副本随 9 个岗位分发——所以只改 `src/` 两个文本文件加一个测试文件，声明式构建器把改动带到全部岗位包；`build --check`（内存重渲染与磁盘逐字节比对）与既有守卫测试保证零漂移、零禁词、frontmatter 不动。新增措辞逐字取 spec，用「宿主」「业主」，不出现平台名。
+**Architecture:** 单一真源改动——开场纪律在 harness 模板一处（构建时经 `{{ROLE_*}}` 占位符渲染进 9 个岗位包，全岗位同时生效），完工闸门措辞在技能源一处（随构建逐字节分发到 9 个岗位包），测试断言在集成套件一处（直接扫真实构建产物）。不改任何岗位章程、不碰宿主折叠行为、不动 frontmatter、不改构建器。三处均为文本与测试改动，无逻辑代码。
 
-**Tech Stack:** Markdown（模板与技能文档）、Python 3 标准库 `unittest`、`scripts/build.py` 声明式构建、Bash（`tests/run-all.sh`）。
+**Tech Stack:** Markdown（模板与技能文档）、Python 3 标准库（`unittest`，仅新增一个测试方法）、Bash（`tests/run-all.sh`）、`scripts/build.py`（仅以命令行重建，零改动）。
 
-**Spec:** `docs/mortise/2026-12-30_harness最终消息规则/spec.md`（业主已批准定稿，本计划的约束性权威；计划与 spec 冲突时以 spec 为准）
+**Spec:** `docs/mortise/2026-12-30_harness最终消息规则/spec.md`（业主已定稿，本计划的约束性权威；计划与 spec 冲突时以 spec 为准）
 
 ## Global Constraints
 
-- **改动面恰为三个源文件：** `src/harness/using-mortise.md.tmpl`、`src/skills/verification-before-completion/SKILL.md`、`tests/test_isolation_and_harnesses.py`。`seats/**` 一律严禁手改，只能由 `python3 scripts/build.py` 重生成（spec 反目标 3）；不新增、不删除、不改名任何文件；`src/roles.json` 与其余 `src/`、`scripts/` 零 diff。
-- **模板改动恰两处、文字逐字取 spec：**
-  1. 「流程优先铁律」节末（「完工宣称之前必须先过 `verification-before-completion` 的五步验证闸门：……携带证据陈述。」行之后、「## 危险信号」之前）新起一段（与上下各空一行）：`回答、提问与证据一律写进最终消息：工具调用之前写的文字会被宿主折叠，业主只看得到最后一条消息。`
-  2. 「危险信号」表末行（「验证就算了，我看一眼没问题」行之后）追加：`| 「正文写在工具调用前面，最后一句带过就行」 | 宿主会折叠工具调用前的文字，业主只看得到最后一条消息；回答、提问与证据一律写进最终消息。 |`
-
-  除这两处外，frontmatter（第 1–4 行：`---` / `name` / `description` / `---`）与所有既有行一字不动。锚点按内容定位，行号仅供参考（32 / 45），插入第一处后第二处行号顺移。
-- **技能正文改动恰两行、锚点已核实：** 「闸门函数」代码块中
-  ```markdown
-     - 若否：带着证据陈述真实状态
-     - 若是：带着证据作出宣称
-  ```
-  两行各加「在最终消息里」五字，变为「在最终消息里带着证据陈述真实状态」「在最终消息里带着证据作出宣称」。spec 所引原文「第五步『携带证据陈述』」逐字不存在于本技能——该原文在模板第 32 行的闸门五步链里，而 spec 边界限定模板只加两句，故模板该行不改；技能全文携带证据措辞的仅这两条分支行（已核实），无其他可同步位置，故如本行钉死。该技能无 `references/` 目录，spec「如有 references 同步」不适用。
-- **守卫零放松、零触发：** `tests/test_skill_wording.py`、`tests/_shared.py`、`tests/test_readme.py` 等守卫测试文件保持零 diff；新增文字不得命中 R1–R6 红线词（含会随渲染进 8 个非统筹官席位包的 R6 词，如 `统筹官`、`requirement-track`、`docs/mortise/`）、平台专有词（`orca`、`关联项目`、`SOUL.md`、`seats/orca`；`src/skills` 另禁 `岗位包`）、会话路由词（`--chat`、`home chat`）与 LEGACY_WORDS（`插件根` 等）。spec 给出的文案已审为干净，照抄即可，不得为「好读」自行润色。
-- **frontmatter 不变：** `name` + `description` 逐字节不动；`build.py` 的 frontmatter 解析（description 须以「何时使用：」开头、name+description ≤ 1024）与既有席位测试自动把关。
-- **TDD：** 先守测后源文（Task 1 全 RED → Task 2 / Task 3 各自转绿）；每个任务的最后一个复选框步骤是「运行验证并确认通过」。
-- **交付纪律：** 默认不 commit；任务交付时全部改动保持未提交；除只读 git 查看（`status` / `diff`）外不执行任何 Git 写操作。
+- **改动面（spec 约束逐字）：** 只改 `src/`，不手改 `seats/`。仓内改动恰为三个文件：`src/harness/using-mortise.md.tmpl`、`src/skills/verification-before-completion/SKILL.md`、`tests/test_isolation_and_harnesses.py`（`tests/` 的这一处是 spec 详细设计 4 点名的）；外加需求夹内本 `plan.md`。`seats/**` 只能由 `python3 scripts/build.py` 重建产生（9 个 `seats/orca/<id>/.agents/skills/using-mortise/SKILL.md` 与 9 个 `seats/orca/<id>/.agents/skills/verification-before-completion/SKILL.md` 随构建更新），任何对 `seats/**` 的手改 = 直接打回。
+- **frontmatter 不动（spec 约束逐字）：** `using-mortise` frontmatter 不变；`name + description` 仍 ≤ 1024。两个源文件的 frontmatter（`---` 围栏内的 `name`、`description`）一字不改；现有守卫（`scripts/build.py` `SKILL_FRONTMATTER_MAX`、`tests/_shared.py` `FRONTMATTER_BUDGET`）继续覆盖，本计划不新增也不放宽任何守卫。
+- **守卫禁词（spec 反目标 1 逐字）：** 即使测试全绿，新增措辞触发平台词守卫（`src/harness/` 禁 `orca`、`关联项目`、`SOUL.md`、`岗位包`、`seats/orca`）、会话路由词守卫（禁 `--chat`、`home chat`）或净化词表（`模型`、`档`、`hone`、`worktree`、子代理词等）仍视为失败。权威词表以 `tests/_shared.py` `FORBIDDEN_FRAGMENTS`、`tests/test_isolation_and_harnesses.py` 的 `REDLINE_GROUPS` 与平台词测试为准；新增与改写的每一行由 reviewer 逐行对表核查（注意：本计划的新增行会渲染进全部 9 个岗位包，非统筹官的 8 个岗位包还受 R6 上行身份词扫描约束，新增文字同样不得含 `统筹官`、`requirement-track`、`docs/mortise/` 等 R6 词）。
+- **新增文字逐字定案：** 模板两句逐字取自 spec 详细设计 1–2（见 Task 2，禁止任何改写、增删标点或改变段落形态）；技能文件四处改写逐字取自 Task 3 对照表；测试断言串恰为「写进最终消息」。
+- **位置固定（spec 定稿核对单逐字）：** 新增文字 = 2 句（铁律句 + 表格行）；长度无上限但不得含禁词；位置固定在铁律段末与表末。模板其余内容（含「完工宣称之前必须先过 `verification-before-completion` 的五步验证闸门：识别证明命令 → 本轮完整运行 → 读完整输出与退出码 → 核实是否证成宣称 → 携带证据陈述。」这一行）一字不动。
+- **验收判据（spec 逐字引用）：**
+  1. `python3 scripts/build.py && python3 scripts/build.py --check` 退出 0，stdout 含 `构建完成：9 个岗位包` 与 `check 通过`。
+  2. `bash tests/run-all.sh` 退出 0，stdout 含 `ALL GREEN`。
+  3. 9 个 `seats/orca/*/.agents/skills/using-mortise/SKILL.md` 均含「写进最终消息」，且全文不含 `orca`（大小写不敏感）。
+  4. 人工抽查：任选一个岗位新开会话提一个问题，回答正文出现在最终消息里，而非只在「工作了 X 秒」折叠区。（判据 4 为交付后业主抽查，见文末「交付后验收」，不是开发任务。）
+- **需求间独立（spec 约束逐字）：** 与需求 20261230173439（一键安装）互不依赖：那个加 `seats/orca/manifest.json`，这个改各岗位包内的 `using-mortise`，先后顺序不限。若两需求并行在同一工作树，改动面审计以本计划点名的文件为准，其余属其他计划。
+- **TDD 与交付纪律：** Task 1 先立 RED（新断言在改动落地前必须失败）；Task 2、Task 3 各自最小改动转 GREEN 或保持全绿。每个任务交付时全部改动保持未提交，不执行任何 git 写操作。
 
 ## Review Focus
 
-- **手改 `seats/**`（spec 反目标 3，最易咬人）：** Task 1 的守测读的是席位包里的章程，直接手改席位文件能让测试变绿但属反目标——席位文件必须经构建器重生成。钉死它的测试：既有 `test_build_check_passes_with_zero_drift` 与 `test_seat_skills_are_byte_identical_to_sources`；外加 Task 4 的 `git diff --stat` 面核对——席位侧只允许出现 18 个构建重生成的 SKILL.md。
-- **frontmatter / description 漂移（spec 反目标 2）：** 改模板时误触第 1–4 行，或顺手「优化」description。钉死它的测试：既有 `test_charter_skill_in_each_seat_names_its_role`（description 以「何时使用：」开头）与构建器 frontmatter 预算（≤ 1024）；外加 Task 2 的 diff 核对——模板改动不触及前 4 行。
-- **新增措辞触发守卫（spec 反目标 1）：** 自行润色可能引入 R6 词、平台词或路由词，且会随渲染进全部 9 个席位包与 `src/` 全树扫描。钉死它的测试：既有 `test_six_purification_redlines_across_all_src_and_built_roles`、`test_skills_carry_no_platform_specific_wording`、`test_session_routing_tokens_stay_out_of_cross_platform_src`（在 `tests/test_readme.py`）、`test_charter_template_has_no_plugin_wording`（在 `tests/test_skill_wording.py`），Task 2 与 Task 4 都会跑到。预期行为：新增文字与 spec 逐字一致。
-- **锚点扑空：** spec 所引「第五步『携带证据陈述』」在技能正文里不存在，按字面全文搜索会扑空、进而改错段落或改到模板第三处。预期行为：只按 Global Constraints 钉死的两条分支行改；模板保持恰两处新增。
-- **半途状态（源文已改、席位未重建）：** `run-all.sh` 第一步 `build --check` 会先红（内存重渲染含新句、磁盘没有）。预期行为：每次验证前先重建；「单测绿但 `--check` 红」或「只跑单测不跑全量」都不算完成。
+- **反目标 1（禁词命中，spec 逐字）：** 即使测试全绿，新增措辞触发任何守卫词 = 失败。核对范围：模板新增两句、表格行、SKILL.md 四处改写行、测试方法体字符串。
+- **反目标 2（frontmatter 漂移，spec 逐字）：** 技能 frontmatter 的 `description` 发生变化 = 失败。两个源文件 frontmatter 一字不动。
+- **反目标 3（手改 seats，spec 逐字）：** diff 中 `seats/` 下出现构建再建（上述 18 个 `SKILL.md`）以外的任何改动 = 失败；18 个文件必须由 `python3 scripts/build.py` 生成。
+- **规格符合性：** 模板两句与 spec 详细设计 1–2 逐字一致、位置正确（铁律段末独立段、表格最后一行）；第五步四处改写与 Task 3 对照表逐字一致；测试方法名、方法体、断言串与本计划定案逐字一致。
+- **范围外扩散：** 模板五步箭头行未保持原样、SKILL.md 的铁律围栏／常见失败／危险信号／防止自我合理化／关键模式／何时应用各段出现 diff、`scripts/build.py`、`tests/run-all.sh`、`tests/_shared.py` 或其他测试文件出现 diff = 打回。
+
+## 定案（spec「留给构建者的部分」，架构师裁定）
+
+- **Ruling 1 —— spec 详细设计 3「第五步『携带证据陈述』」的落点。** 现文件闸门围栏第五步原文是 `5. 只有这时：才作出宣称`，字面「携带证据陈述」不存在于该文件（它只出现在 harness 模板五步箭头线里）。定案：闸门围栏第 4 步两个分支与第 5 步都加「在最终消息里」、动词统一为「携带证据」——第 4 步若否分支由此含连续字串「在最终消息里携带证据陈述」，与 spec 引文逐字相接；harness 模板的五步箭头行保持原样（spec 定稿核对单限定模板新增恰为 2 句、位置固定，第三处模板改动即越界）。错了损失什么：若按「整行替换为『在最终消息里携带证据陈述』」审查，会把 4a/4b/5 的最小改写误判为不符合规格。
+- **Ruling 2 —— 测试方法名（spec 留给构建者）：** `test_charter_skill_in_each_seat_demands_final_message_answers`，置于 `IsolationAndHarnessIntegrationTests` 类内、紧随 `test_charter_skill_in_each_seat_names_its_role` 之后；遍历 9 个岗位，断言串恰为「写进最终消息」。方法体逐字见 Task 1 Step 2。
+- **Ruling 3 —— verification-before-completion 正文同步位置（spec 留给构建者）：** 同步恰两处——「概览」核心原则行（加「宣称与证据一律写进最终消息」）与闸门围栏三行（4 若否／4 若是／第 5 步）。「常见失败」「危险信号——STOP」「防止自我合理化」「关键模式」「何时应用」各段不动；该技能目录下无 `references/`（已核实），spec「如有 references 同步」无可同步项。
 
 ## File Structure
 
-- Modify `src/harness/using-mortise.md.tmpl`：9 岗位章程唯一模板——「流程优先铁律」段末加最终消息纪律一句，「危险信号」表末加一行同义警示。
-- Modify `src/skills/verification-before-completion/SKILL.md`：完工闸门技能——闸门函数两条证据分支行加「在最终消息里」。
-- Modify `tests/test_isolation_and_harnesses.py`：新增两个守测方法（席位章程落位 + 完工闸门落位）。
-- Modify（仅构建重生成，严禁手改）`seats/orca/<9 个岗位id>/.agents/skills/using-mortise/SKILL.md` 与 `seats/orca/<9 个岗位id>/.agents/skills/verification-before-completion/SKILL.md`：构建把两处源文改动带到 9 个岗位包，共 18 个文件。
+- Modify `src/harness/using-mortise.md.tmpl`：恰两处新增（铁律段末句、危险信号表末行），其余一字不动。
+- Modify `src/skills/verification-before-completion/SKILL.md`：恰四处改写（概览核心原则行 + 闸门围栏 4a/4b/5），其余一字不动。
+- Modify `tests/test_isolation_and_harnesses.py`：恰新增一个测试方法（定案见 Task 1），其余一字不动。
+- Generated（构建再建，严禁手写）`seats/orca/<id>/.agents/skills/using-mortise/SKILL.md` ×9 与 `seats/orca/<id>/.agents/skills/verification-before-completion/SKILL.md` ×9。
 
 ---
 
-### Task 1: 守测先行——两个落位断言（RED）
+### Task 1: 新增 RED 断言——9 个岗位包的 using-mortise 含「写进最终消息」
 
 **Files:**
 - Modify: `tests/test_isolation_and_harnesses.py`
 - Test: `tests/test_isolation_and_harnesses.py`
 
 **Interfaces:**
-- Consumes: `ROLE_IDS` 与 `MORTISE_ROOT`（该文件既有 import / 常量）；既有测试类 `IsolationAndHarnessIntegrationTests`。
-- Produces: 两个公开测试方法（方法名由构建者定，以下为建议名）——`test_final_message_rule_reaches_every_seat_charter`：9 个 `seats/orca/<id>/.agents/skills/using-mortise/SKILL.md` 均含「写进最终消息」（spec 详细设计 4、验收 3）；`test_completion_gate_carries_evidence_in_final_message`：`src/skills/verification-before-completion/SKILL.md` 含「在最终消息里带着证据」（spec 目标 2）。
+- Consumes: 现有构建产物 `seats/orca/<id>/.agents/skills/using-mortise/SKILL.md`（已在工作树，由既有构建生成）。
+- Produces: 新测试方法 `test_charter_skill_in_each_seat_demands_final_message_answers`（方法体逐字定案，见 Step 2）及其 RED 证据（改动前失败、失败信息点名岗位）。
 
-- [ ] **Step 1: 在 `IsolationAndHarnessIntegrationTests` 末尾追加两个测试方法**
+- [x] **Step 1: 预检产物在位**
+
+`python3 scripts/build.py --check` 退出 0（若产物缺失先跑 `python3 scripts/build.py`）。这是新断言读取真实产物的前提，也是本任务零改动基线。
+
+- [x] **Step 2: 写入定案方法体（RED）**
+
+在 `IsolationAndHarnessIntegrationTests` 类内、`test_charter_skill_in_each_seat_names_its_role` 方法之后，逐字加入（缩进与该类既有方法一致，4 空格）：
 
 ```python
-    def test_final_message_rule_reaches_every_seat_charter(self):
+    def test_charter_skill_in_each_seat_demands_final_message_answers(self):
+        """每个岗位章程都要求把回答、提问与证据写进最终消息（需求 20261230190912 验收 3）。"""
         for rid in ROLE_IDS:
             charter = (
                 MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
             ).read_text(encoding="utf-8")
             self.assertIn("写进最终消息", charter, rid)
-
-    def test_completion_gate_carries_evidence_in_final_message(self):
-        gate = (
-            MORTISE_ROOT / "src/skills/verification-before-completion/SKILL.md"
-        ).read_text(encoding="utf-8")
-        self.assertIn("在最终消息里带着证据", gate)
 ```
 
-- [ ] **Step 2: 确认 RED**
+除这个方法外，该文件其余内容一字不动。
 
-Run: `python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v`
-Expected: 两个新方法 FAIL（席位章程与闸门技能尚无目标字样），既有方法全 PASS。
+- [x] **Step 3: 确认 RED**
 
-- [ ] **Step 3: 验证其余测试面未误红**
+`python3 -m unittest tests.test_isolation_and_harnesses.IsolationAndHarnessIntegrationTests.test_charter_skill_in_each_seat_demands_final_message_answers -v` 退出非 0，报 `AssertionError: coordinator : '写进最终消息' not found in …`（首个岗位即失败，属预期 RED——当前 9 个章程均不含该串）。再跑 `python3 -m unittest tests.test_isolation_and_harnesses -v`：除新方法外既有用例全部通过，确认没有误伤。
 
-Run: `python3 -m unittest discover -s tests -p "test_*.py" 2>&1 | tail -3`
-Expected: 失败恰为上述两个新方法（`FAILED (failures=2)` 形态），无其他新失败。
+- [x] **Step 4: 交付报告**
 
-**Commit:** test(harness): assert final-message rule lands in every seat charter and completion gate
+报告载明：改动文件（恰 1 个）、新方法名、RED 输出关键行、既有用例不受影响的证据、疑虑。全部改动保持未提交。
 
-### Task 2: 模板加两句并重建（九章程落位，GREEN）
+### Task 2: harness 模板两句新增，重建 9 岗位包转 GREEN
 
 **Files:**
 - Modify: `src/harness/using-mortise.md.tmpl`
-- Test: `tests/test_isolation_and_harnesses.py`（Task 1 方法一转绿；方法二仍红属预期）
+- Generated: `seats/orca/<id>/.agents/skills/using-mortise/SKILL.md` ×9（构建再建，不手改）
+- Test: `tests/test_isolation_and_harnesses.py`（Task 1 的新方法）
 
 **Interfaces:**
-- Consumes: spec「详细设计」1、2 的逐字文案。
-- Produces: 模板新增恰两处；重建后 9 个席位章程经构建器同步，席位文件零手改。
+- Consumes: Task 1 的 RED 断言。
+- Produces: 模板恰两处新增（逐字、位置定案见 Step 1–2）；重建后 9 个岗位章程各含「写进最终消息」两次（铁律句、表格行各一次）；本模块测试全绿。
 
-- [ ] **Step 1: 「流程优先铁律」节末加一段**
+- [ ] **Step 1: 铁律段末句（逐字）**
 
-在「完工宣称之前必须先过 `verification-before-completion` 的五步验证闸门：……携带证据陈述。」行之后、「## 危险信号」之前，新起一段插入（逐字）：
+在「## 流程优先铁律」段内、「完工宣称之前必须先过 `verification-before-completion` 的五步验证闸门：识别证明命令 → 本轮完整运行 → 读完整输出与退出码 → 核实是否证成宣称 → 携带证据陈述。」段之后、「## 危险信号」标题之前，插入一个独立段落（前后各留一个空行），文字逐字为：
 
-> 回答、提问与证据一律写进最终消息：工具调用之前写的文字会被宿主折叠，业主只看得到最后一条消息。
+```text
+回答、提问与证据一律写进最终消息：工具调用之前写的文字会被宿主折叠，业主只看得到最后一条消息。
+```
 
-- [ ] **Step 2: 「危险信号」表末加一行**
+该段以外的模板内容（含上述五步箭头行与 frontmatter）一字不动。
 
-在表末行 `| 「验证就算了，我看一眼没问题」 | 完工宣称之前先跑 \`verification-before-completion\`。 |` 之后追加（逐字）：
+- [ ] **Step 2: 危险信号表末行（逐字）**
 
-> | 「正文写在工具调用前面，最后一句带过就行」 | 宿主会折叠工具调用前的文字，业主只看得到最后一条消息；回答、提问与证据一律写进最终消息。 |
+在表格最后一行 `| 「验证就算了，我看一眼没问题」 | 完工宣称之前先跑 `verification-before-completion`。 |` 之后追加一行，逐字为：
 
-- [ ] **Step 3: 核对 diff 只含这两处**
+```text
+| 「正文写在工具调用前面，最后一句带过就行」 | 宿主会折叠工具调用前的文字，业主只看得到最后一条消息；回答、提问与证据一律写进最终消息。 |
+```
 
-Run: `git diff src/harness/using-mortise.md.tmpl`
-Expected: 仅两处新增（铁律段 + 表行）；frontmatter（第 1–4 行）与所有既有行零改动。
+- [ ] **Step 3: 禁词自查后重建**
 
-- [ ] **Step 4: 重建并确认方法一转绿**
+对照 Global Constraints 禁词表逐行自查 diff 中的新增文字（应全部干净）；然后 `python3 scripts/build.py`（stdout 含 `构建完成：9 个岗位包`）——9 个 `seats/orca/<id>/.agents/skills/using-mortise/SKILL.md` 由此再建；再跑 `python3 scripts/build.py --check` 退出 0（stdout 含 `check 通过`）。
 
-Run: `python3 scripts/build.py && python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v`
-Expected: 构建成功（9 个席位章程被重生成）；`test_final_message_rule_reaches_every_seat_charter` PASS，`test_completion_gate_carries_evidence_in_final_message` 仍 FAIL（Task 3 处理），既有方法 PASS。
+- [ ] **Step 4: 确认 GREEN 与守卫全绿**
 
-- [ ] **Step 5: 守卫验证——新句零禁词**
+`python3 -m unittest tests.test_isolation_and_harnesses -v` 退出 0：Task 1 新方法转 GREEN（RED→GREEN 证据链闭合）；同模块的平台词守卫 `test_skills_carry_no_platform_specific_wording` 与六条红线扫描全绿，即模板新增行未触禁词。
 
-Run: `bash tests/run-all.sh 2>&1 | tail -5`（预期因方法二仍红而失败，失败数恰为 1）后核对其中 R1–R6 与平台词相关行；或直接运行 `python3 -m unittest discover -s tests -p "test_skill_wording.py"` 加上 `test_isolation_and_harnesses.py` 里的 `test_six_purification_redlines_across_all_src_and_built_roles`、`test_skills_carry_no_platform_specific_wording` 两例。
-Expected: 守卫用例全 PASS（新句零禁词命中）；全量套件仅剩方法一外的 1 个失败（Task 3 处理）。
+- [ ] **Step 5: 交付报告**
 
-**Commit:** feat(harness): require answers, questions and evidence in the final message
+报告载明：模板 diff（应恰两处新增）、重建与 `--check` 输出关键行、测试摘要（RED→GREEN）、疑虑。全部改动保持未提交。
 
-### Task 3: 完工闸门技能措辞同步（GREEN）
+### Task 3: verification-before-completion 第五步措辞，全量回归与验收证据
 
 **Files:**
 - Modify: `src/skills/verification-before-completion/SKILL.md`
-- Test: `tests/test_isolation_and_harnesses.py`（Task 1 方法二转绿）
+- Generated: `seats/orca/<id>/.agents/skills/verification-before-completion/SKILL.md` ×9（构建再建，不手改）
+- Test: 全量套件（`bash tests/run-all.sh`）
 
 **Interfaces:**
-- Consumes: Global Constraints「技能正文改动恰两行」钉死的新旧文案。
-- Produces: 闸门函数两条证据分支行携带「在最终消息里」；重建后 9 个席位包内的逐字节副本同步。
+- Consumes: Task 2 完成后的全绿基线。
+- Produces: 技能恰四处改写（对照表逐字，见 Step 1）；重建后逐字节分发到 9 个岗位包；spec 验收判据 1–3 的新鲜证据。
 
-- [ ] **Step 1: 改闸门函数两条分支行**
+- [ ] **Step 1: 四处改写（逐字对照表）**
 
-把「闸门函数」代码块中的
+| # | 位置 | 原文（逐字） | 改为（逐字） |
+|---|---|---|---|
+| 1 | 「## 概览」核心原则行 | `**核心原则：** 先证据，后宣称，永远如此。` | `**核心原则：** 先证据，后宣称，永远如此；宣称与证据一律写进最终消息。` |
+| 2 | 「闸门函数」围栏第 4 步若否分支 | `   - 若否：带着证据陈述真实状态` | `   - 若否：在最终消息里携带证据陈述真实状态` |
+| 3 | 「闸门函数」围栏第 4 步若是分支 | `   - 若是：带着证据作出宣称` | `   - 若是：在最终消息里携带证据作出宣称` |
+| 4 | 「闸门函数」围栏第 5 步 | `5. 只有这时：才作出宣称` | `5. 只有这时：在最终消息里作出宣称` |
 
-```markdown
-   - 若否：带着证据陈述真实状态
-   - 若是：带着证据作出宣称
-```
+围栏内三空格缩进保持原样；该文件其余内容（铁律围栏、常见失败、危险信号——STOP、防止自我合理化、关键模式、何时应用各段）与 frontmatter 一字不动；该技能无 `references/` 目录，spec「如有 references 同步」无可同步项。
 
-改为
+- [ ] **Step 2: 禁词自查后重建**
 
-```markdown
-   - 若否：在最终消息里带着证据陈述真实状态
-   - 若是：在最终消息里带着证据作出宣称
-```
+对照禁词表自查 diff 新增行（尤其 `岗位包`——`src/skills/` 的平台词守卫禁它）；然后 `python3 scripts/build.py && python3 scripts/build.py --check` 退出 0，stdout 含 `构建完成：9 个岗位包` 与 `check 通过`（技能源改动后必须重建，否则 `--check` 报漂移）——此步即验收判据 1 的证据。
 
-除这两行外，正文（含 frontmatter）一字不动；无 `references/` 目录，无需同步。
+- [ ] **Step 3: 全量回归**
 
-- [ ] **Step 2: 核对 diff 只含这两行**
+`bash tests/run-all.sh` 退出 0，stdout 含 `ALL GREEN`（三段依次：`--check` 零漂移 → Python 全套件 → Bash 编排套件）——此步即验收判据 2 的证据。
 
-Run: `git diff src/skills/verification-before-completion/SKILL.md`
-Expected: 恰两处、各加「在最终消息里」，无其他改动。
+- [ ] **Step 4: 改动面审计与验收判据 3 证据**
 
-- [ ] **Step 3: 重建并验证转绿**
+`git status --porcelain` 与 `git diff --stat` 核对改动面恰为：`src/harness/using-mortise.md.tmpl`、`src/skills/verification-before-completion/SKILL.md`、`tests/test_isolation_and_harnesses.py`、18 个构建再建的 `seats/orca/<id>/.agents/skills/{using-mortise,verification-before-completion}/SKILL.md`，以及需求夹内文档与本需求卡片（统筹官记账产生）；工作树里若有其他需求的未提交改动，不属本计划、单独列出即可。`seats/**` 无手改痕迹。判据 3 证据：`grep -l "写进最终消息" seats/orca/*/.agents/skills/using-mortise/SKILL.md | wc -l` 输出 `9`；`grep -ic orca seats/orca/*/.agents/skills/using-mortise/SKILL.md` 每个文件输出 `0`。
 
-Run: `python3 scripts/build.py && python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v`
-Expected: 9 个席位包的 `verification-before-completion/SKILL.md` 副本重生成；该文件全部测试 PASS（两个新守测方法全绿，既有方法绿）。
+- [ ] **Step 5: 交付报告**
 
-**Commit:** docs(skills): completion gate carries evidence statements in the final message
-
-### Task 4: 全量回归与交付卫生
-
-**Files:**
-- Test: 全量套件（`tests/run-all.sh`）与只读 git 核对
-
-**Interfaces:**
-- Consumes: Task 1–3 全部改动。
-- Produces: spec 验收判据 1–3 的新鲜证据与改动面核对结论（交付报告）。
-
-- [ ] **Step 1: 构建与零漂移（spec 验收 1）**
-
-Run: `python3 scripts/build.py && python3 scripts/build.py --check`
-Expected: 两者退出码 0；第一个 stdout 含 `构建完成：9 个岗位包`，第二个 stdout 含 `check 通过`。
-
-- [ ] **Step 2: 全量回归（spec 验收 2）**
-
-Run: `bash tests/run-all.sh`
-Expected: 退出码 0，末行 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`
-
-- [ ] **Step 3: 席位落位与平台词复核（spec 验收 3）**
-
-Run: `grep -L '写进最终消息' seats/orca/*/.agents/skills/using-mortise/SKILL.md; grep -ril 'orca' seats/orca/*/.agents/skills/using-mortise/SKILL.md`
-Expected: 两条命令均无输出（9 个章程全含「写进最终消息」且全不含 `orca`，大小写不敏感）。
-
-- [ ] **Step 4: 改动面核对与交付报告**
-
-Run: `git status --porcelain` 与 `git diff --stat`
-Expected: 属本计划的已跟踪改动恰为 `src/harness/using-mortise.md.tmpl`、`src/skills/verification-before-completion/SKILL.md`、`tests/test_isolation_and_harnesses.py`、`seats/orca/<id>/.agents/skills/using-mortise/SKILL.md`（×9，构建重生成）、`seats/orca/<id>/.agents/skills/verification-before-completion/SKILL.md`（×9，构建重生成）；如见清单外的 diff，先分辨是否需求 20261230173439 的在途改动（串行派工下可能同仓未入库），守卫测试文件（`tests/test_skill_wording.py`、`tests/_shared.py`、`tests/test_readme.py` 等）必须零 diff，席位包内其余文件零 diff；未跟踪条目只允许是 `docs/mortise/` 下的需求夹。全部改动保持未提交。交付报告载明：改动文件清单、Task 1 RED 与 Task 2/3 GREEN 证据、本任务 Step 1–3 的输出关键行、疑虑。
+报告载明：改动文件清单、四处改写 diff、全量测试摘要、验收判据 1–3 证据（命令 + 退出码 + 输出关键行）、疑虑。全部改动保持未提交，不执行任何 git 写操作。
 
 ---
 
 ## 交付后验收（业主 / 统筹官执行，非开发任务）
 
-对应 spec 验收判据 4，需真机会话，在开发交付、过审入库后执行：
-
-- [ ] **人工抽查：** 任选一个岗位 Bot 新开会话（已开的会话要 `/clear` 或新开才会重读章程），提一个问题——回答正文出现在最终消息里，而非只在「工作了 X 秒」折叠区；提问与证据同样落在最终消息。
+- [ ] **最终消息落位（spec 验收 4）：** 业主任选一个岗位 Bot 新开会话（已开着的会话要 `/clear` 或新开才重读模板），提一个问题：回答正文出现在最终消息里，而非只在「工作了 X 秒」折叠区；顺带观察该 Bot 的提问与证据也不再遗留在折叠区。抽查通过后由统筹官按 `tracking-requirements` 记交付流转。
