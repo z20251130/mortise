@@ -46,9 +46,10 @@ def make_fixture_root(basedir: Path) -> Path:
 
 
 class BuildAndHarnessTests(unittest.TestCase):
-    def test_real_roles_json_declares_seven_valid_roles(self):
+    def test_real_roles_json_declares_eight_valid_roles(self):
         roles = build.load_config(MORTISE_ROOT)
         build.validate_config(roles, MORTISE_ROOT, require_skills=False)
+        self.assertEqual(len(roles), 8)
         self.assertEqual([r["id"] for r in roles], list(ROLE_IDS))
         for role in roles:
             self.assertEqual(set(role), set(build.ROLE_FIELDS), role["id"])

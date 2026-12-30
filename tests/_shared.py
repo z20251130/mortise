@@ -10,6 +10,7 @@ ROLE_IDS = (
     "reviewer",
     "auditor",
     "skill-writer",
+    "ux-designer",
 )
 
 BOOTSTRAP_PREFIX = "何时使用："

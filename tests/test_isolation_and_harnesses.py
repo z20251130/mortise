@@ -35,6 +35,7 @@ ROLE_ZH_NAMES = {
     "reviewer": "审查员",
     "auditor": "审计官",
     "skill-writer": "技能编写师",
+    "ux-designer": "UX 设计师",
 }
 
 # spec.md section 6.1 role matrix, exact-equality: each
@@ -89,11 +90,14 @@ EXPECTED_SKILLS = {
             "receiving-code-review",
         }
     ),
+    "ux-designer": frozenset(
+        {"using-mortise", "verification-before-completion", "designing-ux", "reviewing-ux"}
+    ),
 }
 
 # Six purification redlines (spec section 7.6, verbatim words).
 # The first five sweep every text file under mortise/src/ and mortise/seats/;
-# the sixth (upstream-identity branch words) applies ONLY to the six
+# the sixth (upstream-identity branch words) applies ONLY to the seven
 # non-coordinator seat packages — the coordinator seat and the
 # coordinator-only src skills legitimately carry those words.
 REDLINE_GROUPS = (
@@ -145,7 +149,7 @@ REDLINE_GROUPS = (
         None,
     ),
     (
-        "R6 零上行身份条件分支（仅非 coordinator 的 6 个岗位包）",
+        "R6 零上行身份条件分支（仅非 coordinator 的 7 个岗位包）",
         (
             "coordinator",
             "协调者",
@@ -349,8 +353,8 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         names = sorted(p.name for p in (MORTISE_ROOT / "src/harness").iterdir())
         self.assertEqual(names, ["using-mortise.md.tmpl"])
 
-    def test_coordinator_roster_lists_exactly_six_specialist_roles(self):
-        """The rendered roster lists exactly the six specialist roles and
+    def test_coordinator_roster_lists_exactly_seven_specialist_roles(self):
+        """The rendered roster lists exactly the seven specialist roles and
         never the roster owner itself."""
         roster = (
             MORTISE_ROOT
@@ -368,13 +372,15 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
         self.assertEqual(headings, [ROLE_ZH_NAMES[r] for r in ROLE_IDS if r != "coordinator"])
         self.assertIn("- Bot 名：架构师（派活时按这个名字找）", text)
+        self.assertIn("## UX 设计师", text)
+        self.assertIn("- Bot 名：UX 设计师（派活时按这个名字找）", text)
         self.assertNotIn("统筹官", text)
         self.assertNotIn("mortise-", text)
         self.assertNotIn("版本库规矩", text)
 
     def test_six_purification_redlines_across_all_src_and_built_roles(self):
         """Zero redline-word hits across every text file under mortise/src/
-        and mortise/seats/ (R6 restricted to the six non-coordinator seat
+        and mortise/seats/ (R6 restricted to the seven non-coordinator seat
         packages), plus explicit bash/python3 prefixes on bundled-script
         call examples inside skill docs."""
         bundled = bundled_skill_scripts()
