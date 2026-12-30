@@ -1,4 +1,4 @@
-"""Specialist skill tests: the eight specialist skill modules.
+"""Specialist skill tests: the nine specialist skill modules.
 
 Covers the builder's SKILL.md frontmatter contract (``name`` +
 ``description`` only, description opens with the bootstrap prefix,
@@ -45,6 +45,7 @@ SPECIALIST_SKILLS = (
     "auditing-changes",
     "writing-skills",
     "designing-ux",
+    "reviewing-ux",
 )
 
 EXPECTED_FILES = tuple(
@@ -71,6 +72,8 @@ EXPECTED_FILES = tuple(
         "writing-skills/references/testing-skills.md",
         "designing-ux/SKILL.md",
         "designing-ux/references/design-patterns.md",
+        "reviewing-ux/SKILL.md",
+        "reviewing-ux/references/ux-audit-checklist.md",
     ]
 )
 
@@ -131,7 +134,7 @@ class SpecialistSkillTests(unittest.TestCase):
             self.assertLessEqual(
                 budget, FRONTMATTER_BUDGET, f"{name}: name+description 超预算"
             )
-        # 六红线净化 + 零拓扑/零台账：8 个目录全部文件逐一扫描
+        # 六红线净化 + 零拓扑/零台账：9 个目录全部文件逐一扫描
         for rel in EXPECTED_FILES:
             text = self._module_file_text(rel)
             for frags, token in zip(FORBIDDEN_FRAGMENTS, FORBIDDEN_PURIFICATION):
@@ -385,6 +388,64 @@ class SpecialistSkillTests(unittest.TestCase):
             "混合型",
         ):
             self.assertIn(pat_token, patterns, f"design-patterns.md 缺少要素: {pat_token}")
+
+    def test_reviewing_ux_enforces_readonly_five_sections_and_honest_declined_to_judge(self):
+        text = self._skill_text("reviewing-ux")
+        checklist = self._module_file_text("reviewing-ux/references/ux-audit-checklist.md")
+        for token in (
+            "纯只读",
+            "HEAD",
+            "git diff",
+            "git status",
+            "references/ux-audit-checklist.md",
+            "无障碍与核心任务阻塞",
+            "交互完整性与规格保真",
+            "认知负荷与信息架构",
+            "设计系统一致性",
+            "微文案与细节打磨",
+            "### 优点",
+            "### 不可变 UX 决策保真核对",
+            "无上游 UX 规格对照",
+            "### 问题",
+            "严重",
+            "重要",
+            "次要",
+            "file:line",
+            "现象与机制",
+            "受影响方",
+            "定级依据",
+            "核验证据链",
+            "系统性模式",
+            "### Declined to judge",
+            "### 评审结论",
+            "通过",
+            "改后通过",
+            "不通过",
+            "### 发现判定",
+            "ADDRESSED",
+            "NOT ADDRESSED",
+            "### 修复中的新 UX 破坏",
+            "### 范围外的观察",
+            "### 复审结论",
+        ):
+            self.assertIn(token, text, f"reviewing-ux/SKILL.md 缺少契约要素: {token}")
+        for rule in (
+            "WCAG",
+            "200%",
+            "prefers-reduced-motion",
+            "首次访客",
+            "高效熟手",
+            "无障碍依赖者",
+            "边界压力测试者",
+            "单手易被打断的移动端用户",
+            "min-w-0",
+            "overscroll-behavior: contain",
+            "tabular-nums",
+            "aria-live",
+            "color-scheme: dark",
+            "Intl.",
+        ):
+            self.assertIn(rule, checklist, f"ux-audit-checklist.md 缺少规则: {rule}")
 
 
 if __name__ == "__main__":
