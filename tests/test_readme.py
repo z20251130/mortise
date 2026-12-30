@@ -20,16 +20,13 @@ from test_isolation_and_harnesses import iter_text_files
 
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
 
-PURPOSE = (
-    "你是**{zhName}**岗位。开始任何回应或行动之前，先调用 `using-mortise` 技能读你的岗位章程，"
-    "并照它行事；整个会话期间你就是这个岗位。"
-)
 
-COORDINATOR_PURPOSE = (
-    PURPOSE
-    + "向其他岗位 Bot 派活时按任务隔离会话：新任务、盲审、终审、换人复修或原会话已关/不可达时加 `--chat new` 新开会话，"
-    "同任务续轮、答疑或常规修复复用原会话 `--chat <id>`，避免默落对方 Home Chat。"
-)
+def _charters() -> dict[str, str]:
+    """负责内容真源：src/bot-charters.json 的 {岗位id: 负责内容}。"""
+    doc = json.loads(
+        (MORTISE_ROOT / "src" / "bot-charters.json").read_text(encoding="utf-8")
+    )
+    return doc["charters"]
 
 
 def _table_rows(text: str, header: str) -> list[str]:
@@ -50,6 +47,7 @@ class ReadmeTests(unittest.TestCase):
     def test_readme_lists_bot_name_purpose_and_duty_for_every_role(self):
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
         doc = json.loads((MORTISE_ROOT / "src/roles.json").read_text(encoding="utf-8"))
+        charters = _charters()
         roles = doc["roles"]
         duty_rows = _table_rows(text, "| 岗位 | Bot 名称 | 职责 |")
         purpose_rows = _table_rows(text, "| 岗位 | 负责内容（建 Bot 时原样填入） |")
@@ -61,12 +59,9 @@ class ReadmeTests(unittest.TestCase):
                 f"| {role['zhName']} | {role['zhName']} | {role['description']} |",
                 role["id"],
             )
-            purpose = (
-                COORDINATOR_PURPOSE if role["id"] == "coordinator" else PURPOSE
-            ).format(zhName=role["zhName"])
             self.assertEqual(
                 p_row,
-                f"| {role['zhName']} | {purpose} |",
+                f"| {role['zhName']} | {charters[role['id']]} |",
                 role["id"],
             )
         for tok in ("--chat new", "--chat <id>", "Home Chat"):
@@ -77,6 +72,12 @@ class ReadmeTests(unittest.TestCase):
     def test_readme_install_section_is_complete(self):
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
         for needle in (
+            "scripts/install.py",
+            "备选：手动安装",
+            "请把 Mortise 安装到这台机器的 Orca 里",
+            "git clone https://github.com/z20251130/mortise.git",
+            "一行都不要省",
+            "对每张标「本次出卡」的卡片点 Create bot",
             "orca repo add --path <Mortise 目录>/seats/orca/<岗位id> --kind folder",
             "关联项目",
             "只关联自己岗位的项目",
@@ -113,7 +114,8 @@ class ReadmeTests(unittest.TestCase):
             "LEGACY_WORDS",
             "run-all.sh",
             "不修改本仓以外的任何文件",
-            "README 里有 9 句现成的话",
+            "src/bot-charters.json",
+            "scripts/install.py",
             "除统筹官外的 8 个岗位包",
             "9 个 Orca 岗位包",
         ):

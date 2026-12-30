@@ -175,15 +175,15 @@
 - Consumes: Task 2 的 `src/bot-charters.json`（负责内容表比对真源）；Task 3 的 `scripts/install.py`（锚点指向的脚本路径）。
 - Produces: README「在 Orca 里安装」三步新流程 + 提示词代码块 + 「备选：手动安装」小节；AGENTS.md 章程真源新规定（推翻「不给它加模板或安装命令」）；`tests/test_readme.py` 删 `PURPOSE` / `COORDINATOR_PURPOSE` 常量、比对源改 `src/bot-charters.json`、新增锚点。
 
-- [ ] **Step 1: 在 `tests/test_readme.py` 编写失败测试**
+- [x] **Step 1: 在 `tests/test_readme.py` 编写失败测试**
 
 删除 `PURPOSE` 与 `COORDINATOR_PURPOSE` 常量；「负责内容（建 Bot 时原样填入）」表逐行改为与 `src/bot-charters.json` 中该岗位值逐字比对（职责表断言不变）；`--chat new`、`--chat <id>`、`Home Chat` 各恰一次、`--chat` 恰两次的断言保留；`test_readme_install_section_is_complete` 新增必含锚点：`scripts/install.py`、`备选：手动安装`、`请把 Mortise 安装到这台机器的 Orca 里`、`git clone https://github.com/z20251130/mortise.git`、`一行都不要省`、`对每张标「本次出卡」的卡片点 Create bot`；禁词表不变（含 `SOUL.md`）；`test_agents_md_describes_the_seat_product` 的必含词「README 里有 9 句现成的话」改为「`src/bot-charters.json`」，并新增必含 `scripts/install.py`。
 
-- [ ] **Step 2: 确认 RED**
+- [x] **Step 2: 确认 RED**
 
 `python3 -m unittest tests.test_readme -v` 新锚点与比对源用例失败，既有保留断言不误红。
 
-- [ ] **Step 3: 改写 `README.md`**
+- [x] **Step 3: 改写 `README.md`**
 
 「在 Orca 里安装」改为三步：①**复制提示词**（想装到别处把其中的 `~/mortise` 改成你的目录）；②**发给任一 Orca Bot**（Bot 克隆或更新仓库、运行安装脚本、把结果表转给你并在聊天里出建 Bot 卡片；前提：本机有 `git` 与 `python3`，Orca 提供 `orca bot create --offer`，本机 1.4.327 验证）；③**点卡片 + 关联项目**（每张卡片点「Create bot」，agent 可在卡片上改；每个 Bot 打开设置 → 技能 → 关联项目，只选它自己岗位那一项）。提示词放在纯文本代码块中，四条指令的要素不得缺（措辞可润色），以下为基线：
 
@@ -197,11 +197,11 @@
 
 提示词里不出现 `SOUL.md`、不出现负责内容原文；删除「没有安装命令，也不用对 Bot 说任何话」句。新增小节「备选：手动安装」：压缩保留原 4 步（`orca repo add --path <Mortise 目录>/seats/orca/<岗位id> --kind folder` 命令、9 个岗位 id 列表、「建 Bot 时负责内容从下表原样填入」、关联项目一步），加一句「不想用提示词或脚本不可用时按此手动」。「负责内容（建 Bot 时原样填入）」表格保留不动。「更新」节改为：把同一段提示词再发一次给任一 Orca Bot 即可（Bot 会 `git pull` 并重跑脚本；只跑 `scripts/build.py` 也行）；新增岗位自动登记并出卡；章程还是旧版的 Bot 标「章程过期」并打印新句，到该 Bot 设置里改或直接对它说（保留锚点「如果这次更新改了负责内容表里的话」）。「一席一角」「本地台账看板」「日常使用」不动；Global Constraints 所列既有锚点全数保留。
 
-- [ ] **Step 4: 改 `AGENTS.md`**
+- [x] **Step 4: 改 `AGENTS.md`**
 
 「Bot 的章程不由本仓生成」一条改为：Bot 的章程不由本仓生成模板文件；它是建 Bot 时填的负责内容，真源在 `src/bot-charters.json`，README 表格与之一致由测试守护；`scripts/install.py` 经 Orca 出卡时自动填入。「不修改本仓以外的任何文件」一条补充：安装器对 Orca 的改动全部经 `orca` CLI，不直接写 `~/.orca/`。「目录速览」加 `scripts/install.py`、`src/bot-charters.json`、`seats/orca/manifest.json`（标 `[生成]`）。补一句：安装入口是 README 里的提示词，要素由 `tests/test_readme.py` 锚点守护，改提示词先改锚点。「修改与验证流程」不动。
 
-- [ ] **Step 5: 确认 GREEN 并全量回归，交付报告**
+- [x] **Step 5: 确认 GREEN 并全量回归，交付报告**
 
 `python3 -m unittest tests.test_readme -v` 全绿；`bash tests/run-all.sh` 退出 0（`ALL GREEN`）；`grep -c 'SOUL.md' README.md` 为 0。报告载明改动文件、测试摘要与 README 改写前后小节对照。
 

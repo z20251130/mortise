@@ -354,7 +354,7 @@ def _version_line(ctx: InstallContext) -> str:
 
 def summarize(ctx: InstallContext) -> None:
     """阶段 4 汇总：表头、逐岗位表格、待出卡命令、过期登记。"""
-    ctx.say("Mortise 一键安装" + ("（--dry-run 试运行，未做任何改动）" if ctx.dry_run else ""))
+    ctx.say("Mortise 安装结果" + ("（--dry-run 试运行，未做任何改动）" if ctx.dry_run else ""))
     ctx.say(f"root：{ctx.root}")
     ctx.say(_version_line(ctx))
     ctx.say("")

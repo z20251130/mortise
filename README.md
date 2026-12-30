@@ -20,7 +20,27 @@ Mortise 是一套 **9 个岗位的软件工程纪律**：统筹官、需求梳�
 
 ## 在 Orca 里安装
 
-以下四个步骤做一次即可，没有安装命令，也不用对 Bot 说任何话。`<Mortise 目录>` 都指你机器上克隆出的本仓根目录的绝对路径，用时换成真实路径。
+把下面整段提示词发给任一 Orca Bot，剩下的它来做。前提：这台机器有 `git` 与 `python3`，Orca 提供 `orca bot create --offer`（本机 Orca 1.4.327 验证）。
+
+**① 复制提示词**（想装到别处，把其中的 `~/mortise` 改成你的目录）：
+
+```text
+请把 Mortise 安装到这台机器的 Orca 里。
+1. 目录 ~/mortise 不存在就 git clone https://github.com/z20251130/mortise.git ~/mortise，已存在就 git pull；拉取失败就把 git 的输出发给我并停下。
+2. 运行 python3 ~/mortise/scripts/install.py。
+3. 脚本打印的「Mortise 安装结果」表格原样转给我，一行都不要省。
+4. 最后告诉我：对每张标「本次出卡」的卡片点 Create bot，再到每个 Bot 的 设置 → 技能 → 关联项目，只勾它自己岗位那一项。
+```
+
+安装脚本支持 `--dry-run`（只读预览：不构建、不登记、不出卡，只打印将要执行的命令与每个岗位的现状，退出码恒 0）。
+
+**② 发给任一 Orca Bot**：它会克隆或更新仓库、运行 `scripts/install.py`，把结果表转给你，并在聊天里出建 Bot 卡片。
+
+**③ 点卡片 + 关联项目**：对每张标「本次出卡」的卡片点 Create bot（agent 可在卡片上改）；每个 Bot 打开设置 → 技能 → 关联项目，只选它自己岗位那一项。
+
+### 备选：手动安装
+
+不想用提示词或脚本不可用时按此手动，四步做一次即可。`<Mortise 目录>` 都指你机器上克隆出的本仓根目录的绝对路径，用时换成真实路径。
 
 1. **拿代码并构建**：把本仓库拉到你机器上（`git clone`；已有的 `git pull`），在本仓根目录跑 `python3 scripts/build.py`，得到 `seats/orca/` 下的 9 个岗位包。
 2. **登记项目**：每个岗位包登记成一个 Orca 项目，九个岗位各跑一次。命令里的 `<岗位id>` 就是九个岗位文件夹名，和下面负责内容表的九个岗位一一对应：`coordinator`、`analyst`、`architect`、`developer`、`debugger`、`reviewer`、`auditor`、`skill-writer`、`ux-designer`。
@@ -29,7 +49,7 @@ Mortise 是一套 **9 个岗位的软件工程纪律**：统筹官、需求梳�
 orca repo add --path <Mortise 目录>/seats/orca/<岗位id> --kind folder
 ```
 
-3. **建 Bot**：每个岗位建一个 Bot。名称填速查表里的岗位名，负责内容填下表里它那一行的话，整格原样复制。Bot 用哪个 agent 由你选。
+3. **建 Bot**：每个岗位建一个 Bot。名称填速查表里的岗位名，建 Bot 时负责内容从下表原样填入，整格原样复制。Bot 用哪个 agent 由你选。
 
 | 岗位 | 负责内容（建 Bot 时原样填入） |
 | --- | --- |
@@ -53,7 +73,7 @@ Orca 会把负责内容写进 Bot 的章程，并在后面自动加一节它自�
 
 ## 更新
 
-在本仓根目录 `git pull` 拉到新代码后重跑 `python3 scripts/build.py`：`seats/orca/` 下的技能、脚本、看板自动跟上。如果这次更新改了负责内容表里的话，在受影响 Bot 的设置里改章程，或者直接告诉它。
+把上面那段安装提示词再发一次给任一 Orca Bot 即可：Bot 会 `git pull` 并重跑安装脚本（只跑 `python3 scripts/build.py` 也行）。新增岗位会被自动登记并出卡；某个 Bot 的章程还是旧版时，结果表会把它标成「章程过期」并打印新的负责内容，到该 Bot 的设置里改章程，或者直接对它说。如果这次更新改了负责内容表里的话，同样照结果表的提示处理。
 
 ## 本地台账看板
 

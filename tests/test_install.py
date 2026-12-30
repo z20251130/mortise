@@ -360,6 +360,7 @@ class InstallerScenarioTests(InstallTestCase):
             self.assertNotIn("--agent", adds[i])
         self.assertEqual(proc.stdout.count("[登记]"), 9, proc.stdout)
         self.assertEqual(proc.stdout.count("[出卡]"), 9, proc.stdout)
+        self.assertIn("Mortise 安装结果", proc.stdout)
 
     # ② 重跑（登记 9、Bot 9）→ 0 次写调用
     def test_rerun_with_everything_present_is_noop(self):
