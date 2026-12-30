@@ -100,7 +100,7 @@ digraph process {
 
 通读一遍计划，记下它的背景与 Global Constraints，并为每个任务建一个待办。计划点名了 Spec 就把规格也读了：规格是计划据以论证的权威，计划内部的冲突以它为准。够不着规格的计划要在台账里注明这一点——没有规格支撑的裁定只是暂定的。
 
-**读取 `references/role-roster.md`**（构建器按 `src/roles.json` 自动生成）：它列出当前注册的每个角色、职责与红线——实现找 developer、排障找 debugger、技能文档找 skill-writer、规格盲审找 architect、审查找 reviewer、终审找 auditor。委派时按职责选角色，以 roster 为当前可用角色的权威清单，不假设清单之外的角色在场。
+**读取 `references/role-roster.md`**（构建器按 `src/roles.json` 自动生成）：它列出当前注册的每个角色、职责与红线——实现找 developer、排障找 debugger、技能文档找 skill-writer、规格盲审找 architect、审查找 reviewer、终审找 auditor、界面与交互规格及纯只读 UX 走查找 UX 设计师。委派时按职责选角色，以 roster 为当前可用角色的权威清单，不假设清单之外的角色在场。
 
 把 Task 1 交给执行角色之前，先读 [references/preflight.md](references/preflight.md) 并执行它描述的冲突扫描。扫描的表格和裁定都进台账。然后联动记账：需求夹仍处「待排计划」态时，先按绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 计划就绪`（夹根已有 plan.md 就顺手自动挂载）；若需求夹已处「待开发」但夹根的 `plan.md` 尚未挂入卡片产物段，先补跑一次 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:plan.md`；再运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 进开发`。用户自带的存量计划（无需求夹、无卡片）不记账，台账记一行说明即可，不视作失败。
 

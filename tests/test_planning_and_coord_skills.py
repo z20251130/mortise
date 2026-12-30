@@ -269,6 +269,43 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
             "writing-plans 模板中提交不得写成 - [ ] 步骤",
         )
 
+    # ---------- ux-designer：按需 UX 编排与架构师零耦合 ----------
+
+    def test_on_demand_ux_workflow_in_brainstorming_and_final_review(self):
+        bs = self._skill_text("brainstorming")
+        orch = self._skill_text("orchestrating-plans")
+        fr = self._ref_text("final-review")
+        for token in (
+            "UX 设计师",
+            "ux-spec.md",
+            "assets/",
+            "产物:ux-spec.md",
+            "自动跳过",
+            "纯后端",
+            "注明",
+            "同级目录",
+        ):
+            self.assertIn(token, bs, f"brainstorming 缺少按需 UX 契约: {token}")
+        self.assertIn("UX 设计师", orch)
+        self.assertIn("references/role-roster.md", orch)
+        for token in (
+            "UX 设计师",
+            "reviewing-ux",
+            "ux-spec.md",
+            "DESIGN.md",
+            "去重合并",
+            "恰好一轮集中修复",
+            "保持未提交态",
+            "reviewer",
+            "范围受限复审",
+            "issue-track add",
+        ):
+            self.assertIn(token, fr, f"final-review.md 缺少按需 UX 终审契约: {token}")
+        for arch_skill in ("reviewing-specs", "writing-plans"):
+            arch_text = self._skill_text(arch_skill)
+            for coupled in ("ux-spec.md", "UX 设计师", "ux-designer"):
+                self.assertNotIn(coupled, arch_text, f"{arch_skill} 须保持零 UX 硬编码耦合: {coupled}")
+
 
 if __name__ == "__main__":
     unittest.main()

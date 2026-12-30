@@ -128,6 +128,8 @@ description: 何时使用：任何创造性工作之前都必须使用——创�
 
 **放在哪：** 软件仓库里，落为该需求需求夹内的 `spec.md`（目录与命名见 `tracking-requirements`）。设计获批、spec 落盘后，随即跑 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 设计定稿`——判据是他们点过头、稿进了夹；盲审带回的待答问题不推迟这一步，答案来了再改写进文档。并非 Git 仓库时（建档已跳过），选个合理的位置落本地 `spec.md` 并说明放在哪。你的人类伙伴的偏好优先于以上两者。
 
+**按需 UX 规格环节**（界面类需求才做）：需求涉及用户可见图形界面（Web/移动/桌面页面、交互组件、可视化看板）或复杂交互式界面（多步 CLI/TUI 流程）时触发；纯后端 API、批处理脚本、内部重构、纯配置或纯文档需求自动跳过；人类明确要求跳过时同样跳过，并在 `spec.md` 注明。对齐业务目标/非目标与方案方向后、送 architect 可构建性盲审前，委派 `UX 设计师`（传入业务目标与目标仓库路径），指定规格落于 `<需求夹>/ux-spec.md`、静态原型落于 `<需求夹>/assets/`（非 Git 仓库跳过建档时落于 `spec.md` 同级目录）。把 `ux-spec.md`（及静态原型）带回人类确认，有修改发回 `UX 设计师` 原地修订；确认后在 Git 仓库内执行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:ux-spec.md`（有静态原型则执行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:assets/<文件名>`），在 `spec.md` 中显式引用 `ux-spec.md` 而不重复誊抄，随后将 `spec.md` 与 `ux-spec.md` 一并交给 `architect` 做可构建性盲审与后续 `writing-plans`。
+
 **可构建性盲审**（项目才做）：规格初稿完成后，把它交给 architect——其 `reviewing-specs` skill 载有完整的盲审规程：architect 站在「无法与作者沟通、必须据此制定实施计划的构建者」视角，只报「只能靠猜、猜错会改变方案或计划」的实质问题。当你告诉人类伙伴你要写文档时，说明会先有一位审查者读它，你可能带着几个问题回来一次。盲审结果没回来之前，不要把文档交出去。把盲审问的问题分成三堆：
 
 - **已有答案** ——对话或项目里已经答过的：按定稿契约把答案改写进文档对应章节。
