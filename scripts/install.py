@@ -9,9 +9,11 @@
 - 对 Orca CLI 只用四条子命令：``repo list`` / ``repo add`` / ``bot list`` /
   ``bot create --offer``；可执行文件取环境变量 ``ORCA_CLI_COMMAND``（缺省
   ``orca``）；一律列表传参、utf-8；不读写 ``~/.orca/``。
-- git 只跑三条只读命令（``rev-parse --short HEAD`` / ``branch --show-current`` /
-  ``status --porcelain``，均带 ``-C <root>``），任一失败按「非 git 检出，版本未知」展示，
-  不算失败。
+- git 只跑四条只读命令（``rev-parse --short HEAD`` / ``rev-parse HEAD`` /
+  ``branch --show-current`` / ``status --porcelain``，均带 ``-C <root>``），任一失败按「非 git 检出，版本未知」展示，
+  不算失败；完整哈希仅供安装基线使用。
+- 四个阶段全部完成后在检出根写 ``.install-state.json`` 安装基线（``--dry-run``
+  或失败不写也不删；读取方只有更新器 ``scripts/update.py``）。
 - ``repo add`` 成功判定按统一规则：退出码 0 且（输出无法解析为 JSON，或顶层
   ``ok`` 不为字面 ``false``）。
 
@@ -28,6 +30,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ORCA_TIMEOUT = 120
@@ -82,12 +85,19 @@ class InstallContext:
         self.stale_charters: list[str] = []
         self.pending: list[str] = []
         self.stale_registrations: list[str] = []
+        self.elsewhere_registrations: list[str] = []
         self.will_register: list[str] = []
         self.will_offer: list[str] = []
         self.offer_status: dict[str, str] = {}
         self.offers_skipped = False
+        self.state_written = False
         self.error: dict | None = None
-        self.version: dict = {"commit": None, "branch": None, "dirty": None}
+        self.version: dict = {
+            "commit": None,
+            "branch": None,
+            "dirty": None,
+            "full_commit": None,
+        }
 
     def say(self, line: str) -> None:
         if not self.as_json:
@@ -123,12 +133,18 @@ def _orca_success(returncode: int, stdout_text: str) -> bool:
 
 
 def probe_version(root: Path) -> dict:
-    """三条 git 只读命令探测版本；任一失败对应字段为 None，绝不抛错。"""
-    version = {"commit": None, "branch": None, "dirty": None}
+    """四条 git 只读命令探测版本；任一失败对应字段为 None，绝不抛错。"""
+    version = {
+        "commit": None,
+        "branch": None,
+        "dirty": None,
+        "full_commit": None,
+    }
     specs = (
         ("commit", ["rev-parse", "--short", "HEAD"]),
         ("branch", ["branch", "--show-current"]),
         ("dirty", ["status", "--porcelain"]),
+        ("full_commit", ["rev-parse", "HEAD"]),
     )
     for key, git_args in specs:
         code, out, _err = _run_capture(["git", "-C", str(root), *git_args], GIT_TIMEOUT)
@@ -195,13 +211,22 @@ def phase_build(ctx: InstallContext) -> None:
 
 
 def phase_register(ctx: InstallContext) -> None:
-    """阶段 2 登记：比对 realpath 集合，缺什么登记什么；顺带记过期登记。"""
+    """阶段 2 登记：比对 realpath 集合，缺什么登记什么；顺带记过期登记与旧位置登记。"""
     seats_root = os.path.realpath(str(ctx.root / "seats" / "orca"))
     id_set = {role["id"] for role in ctx.roles}
     ctx.stale_registrations = sorted(
         p
         for p in ctx.registered_paths
         if p.startswith(seats_root + os.sep) and os.path.basename(p) not in id_set
+    )
+    # 旧位置登记：指向其他目录下 …/seats/orca/<清单内岗位id> 的同一岗位，
+    # 只记入集合（排序）提示，不做任何处理。
+    ctx.elsewhere_registrations = sorted(
+        p
+        for p in ctx.registered_paths
+        if not p.startswith(seats_root + os.sep)
+        and os.path.basename(p) in id_set
+        and os.path.dirname(p).endswith("/seats/orca")
     )
     for role in ctx.roles:
         rid = role["id"]
@@ -355,8 +380,31 @@ def _version_line(ctx: InstallContext) -> str:
     return f"版本：{version['commit']}（分支 {branch_txt}，工作区{dirty_txt}）"
 
 
+def _write_baseline(ctx: InstallContext) -> bool:
+    """阶段 5 记录基线：在检出根写 .install-state.json；返回是否写出成功。
+
+    仅在四个阶段全部完成且非 --dry-run 时被调用（失败路径不进这里）；
+    写入失败不算失败：stderr 一行「基线未记录：<原因>」，退出码不变。
+    """
+    payload = {
+        "commit": ctx.version.get("full_commit"),
+        "installedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "root": str(ctx.root),
+        "roles": [{"id": role["id"], "name": role["name"]} for role in ctx.roles],
+    }
+    state_path = ctx.root / ".install-state.json"
+    try:
+        with state_path.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        os.chmod(state_path, 0o644)
+    except OSError as exc:
+        print(f"基线未记录：{exc}", file=sys.stderr, flush=True)
+        return False
+    return True
+
+
 def summarize(ctx: InstallContext) -> None:
-    """阶段 4 汇总：表头、逐岗位表格、待出卡命令、过期登记。"""
+    """阶段 4 汇总：表头、逐岗位表格、待出卡命令、过期登记、旧位置登记。"""
     ctx.say("Mortise 安装结果" + ("（--dry-run 试运行，未做任何改动）" if ctx.dry_run else ""))
     ctx.say(f"root：{ctx.root}")
     ctx.say(_version_line(ctx))
@@ -379,6 +427,11 @@ def summarize(ctx: InstallContext) -> None:
         ctx.say("")
         ctx.say("过期登记（Orca 里指向 seats/orca/ 下已不存在于清单的旧路径，请手动移除）：")
         for path in ctx.stale_registrations:
+            ctx.say(f"  {path}")
+    if ctx.elsewhere_registrations:
+        ctx.say("")
+        ctx.say("旧位置登记（指向其他目录下的 Mortise，请手动移除）：")
+        for path in ctx.elsewhere_registrations:
             ctx.say(f"  {path}")
 
 
@@ -437,6 +490,9 @@ def main(argv: list[str] | None = None) -> int:
         _print_failure_summary(ctx)
     else:
         summarize(ctx)
+        # 阶段 5 记录基线：四阶段全部完成且非 --dry-run 时，在汇总打印之后写。
+        if not ctx.dry_run:
+            ctx.state_written = _write_baseline(ctx)
 
     if install_error is not None:
         exit_code = 1
@@ -460,8 +516,10 @@ def main(argv: list[str] | None = None) -> int:
             "staleCharters": ctx.stale_charters,
             "pendingOffers": ctx.pending,
             "staleRegistrations": ctx.stale_registrations,
+            "elsewhereRegistrations": ctx.elsewhere_registrations,
             "inBotChat": ctx.in_bot_chat,
             "offersSkipped": ctx.offers_skipped,
+            "stateWritten": ctx.state_written,
             "error": ctx.error,
         }
         print(json.dumps(result, ensure_ascii=False), flush=True)

@@ -1,3 +1,4 @@
 __pycache__/
 *.pyc
 .mortise-build-*/
+/.install-state.json

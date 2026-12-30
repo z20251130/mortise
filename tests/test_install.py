@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
@@ -155,14 +156,20 @@ respond({
 })
 '''
 
-GIT_STUB_OK = r'''#!/usr/bin/env python3
-"""测试桩 git：三条只读命令返回预置值，其余退出 1。"""
+# 预置 40 位完整哈希：rev-parse HEAD 分支返回它，基线 commit 断言与它比对。
+FULL_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+GIT_STUB_OK = rf'''#!/usr/bin/env python3
+"""测试桩 git：四条只读命令返回预置值，其余退出 1。"""
 import sys
 
 args = sys.argv[1:]
 tail = args[2:] if len(args) >= 2 and args[0] == "-C" else args
 if tail == ["rev-parse", "--short", "HEAD"]:
     print("abc1234")
+    sys.exit(0)
+if tail == ["rev-parse", "HEAD"]:
+    print("{FULL_COMMIT}")
     sys.exit(0)
 if tail == ["branch", "--show-current"]:
     print("main")
@@ -698,6 +705,151 @@ class InstallerScenarioTests(InstallTestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.repo_add_calls(), [])
         self.assertEqual(self.bot_create_calls(), [])
+
+
+class InstallerBaselineTests(InstallTestCase):
+    """安装基线（.install-state.json）与旧位置登记（更新机制需求 Task 1）。"""
+
+    def _baseline_doc(self, root: Path) -> dict:
+        return json.loads(
+            (root / ".install-state.json").read_text(encoding="utf-8")
+        )
+
+    # ① 成功运行（全部已登记已建、git 可用）→ 基线存在、四字段齐全、
+    #    commit 等于桩完整哈希、roles 顺序同清单、root 为 realpath、
+    #    字节格式 indent 2 + 末尾换行、模式 0644；--json stateWritten: true。
+    def test_success_run_writes_baseline_with_four_fields(self):
+        root = self.make_fixture()
+        self.make_stub(repos=repo_paths(root), bots=bots_fixture())
+        proc = self.run_install(["--json"], in_chat=True, git="ok")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertTrue(doc["stateWritten"])
+        self.assertEqual(doc["elsewhereRegistrations"], [])
+        baseline = root / ".install-state.json"
+        self.assertTrue(baseline.is_file())
+        raw = baseline.read_bytes()
+        parsed = json.loads(raw.decode("utf-8"))
+        self.assertEqual(
+            raw,
+            (json.dumps(parsed, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
+        self.assertEqual(set(parsed), {"commit", "installedAt", "root", "roles"})
+        self.assertEqual(parsed["commit"], FULL_COMMIT)
+        self.assertEqual(
+            parsed["roles"],
+            [{"id": rid, "name": ROLE_NAMES[rid]} for rid in ROLE_IDS],
+        )
+        self.assertEqual(parsed["root"], os.path.realpath(str(root)))
+        installed_at = datetime.fromisoformat(parsed["installedAt"])
+        self.assertEqual(installed_at.utcoffset(), timedelta(0))
+        self.assertEqual(installed_at.microsecond, 0)
+        self.assertEqual(os.stat(baseline).st_mode & 0o777, 0o644)
+
+    # ② --dry-run：基线文件不存在，--json 的 stateWritten: false。
+    def test_dry_run_writes_no_baseline_and_reports_false(self):
+        root = self.make_fixture()
+        self.make_stub(repos=repo_paths(root), bots=bots_fixture())
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True, git="ok")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertFalse(doc["stateWritten"])
+        self.assertFalse((root / ".install-state.json").exists())
+
+    # ③ 阶段 0 失败（repo list 失败）：基线不存在，stateWritten: false。
+    def test_preflight_failure_writes_no_baseline(self):
+        self.make_fixture()
+        self.make_stub(repo_list_fail=True)
+        proc = self.run_install(["--json"], in_chat=True, git="ok")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertFalse(doc["stateWritten"])
+        self.assertFalse((self.root / ".install-state.json").exists())
+
+    # ④ 基线写入失败（该路径被目录占用）：stderr 含「基线未记录」，
+    #    退出码与不失败时相同（0），--json 的 stateWritten: false。
+    def test_baseline_write_failure_notes_stderr_and_keeps_exit_code(self):
+        root = self.make_fixture()
+        self.make_stub(repos=repo_paths(root), bots=bots_fixture())
+        (root / ".install-state.json").mkdir()
+        proc = self.run_install(["--json"], in_chat=True, git="ok")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertFalse(doc["stateWritten"])
+        self.assertIn("基线未记录", proc.stderr)
+        self.assertTrue((root / ".install-state.json").is_dir())
+
+    # ⑤ git 桩失败（rev-parse HEAD 与 --short 都失败）：基线 commit 为 null，
+    #    仍写出，不算失败（退出 0，stateWritten: true）。
+    def test_git_failure_writes_baseline_with_null_commit(self):
+        root = self.make_fixture()
+        self.make_stub(repos=repo_paths(root), bots=bots_fixture())
+        proc = self.run_install(["--json"], in_chat=True, git="fail")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertTrue(doc["stateWritten"])
+        parsed = self._baseline_doc(root)
+        self.assertIsNone(parsed["commit"])
+        self.assertEqual(
+            parsed["roles"],
+            [{"id": rid, "name": ROLE_NAMES[rid]} for rid in ROLE_IDS],
+        )
+
+    # ⑥ 旧位置登记：repo list 含 /elsewhere/mortise/seats/orca/analyst →
+    #    汇总末尾出现「旧位置登记」段并列出该路径，--json 的
+    #    elsewhereRegistrations 含它，无写调用。
+    def test_elsewhere_registration_listed_without_writes(self):
+        root = self.make_fixture()
+        elsewhere = "/elsewhere/mortise/seats/orca/analyst"
+        self.make_stub(repos=repo_paths(root) + [elsewhere], bots=bots_fixture())
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["elsewhereRegistrations"], [elsewhere])
+        self.assertEqual(doc["staleRegistrations"], [])
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+        plain = self.run_install([], in_chat=True)
+        self.assertIn("旧位置登记（指向其他目录下的 Mortise，请手动移除）：", plain.stdout)
+        self.assertIn(f"  {elsewhere}", plain.stdout)
+
+    # ⑦ 不误报：父目录不是 seats/orca、或目录名不在清单 → 不列入。
+    def test_elsewhere_rule_does_not_misfire(self):
+        root = self.make_fixture()
+        self.make_stub(
+            repos=repo_paths(root)
+            + ["/elsewhere/analyst", "/elsewhere/seats/orca/not-a-seat"],
+            bots=bots_fixture(),
+        )
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["elsewhereRegistrations"], [])
+        self.assertEqual(doc["staleRegistrations"], [])
+        plain = self.run_install([], in_chat=True)
+        self.assertNotIn("旧位置登记", plain.stdout)
+
+    # ⑧ 现有过期登记行为不变，两条规则可同时命中：staleRegistrations 与
+    #    elsewhereRegistrations 各自命中，汇总两段都在。
+    def test_stale_and_elsewhere_rules_can_hit_together(self):
+        root = self.make_fixture()
+        stale = str(root / "seats/orca/old-seat")
+        elsewhere = "/elsewhere/mortise/seats/orca/analyst"
+        self.make_stub(
+            repos=repo_paths(root) + [stale, elsewhere], bots=bots_fixture()
+        )
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["staleRegistrations"], [os.path.realpath(stale)])
+        self.assertEqual(doc["elsewhereRegistrations"], [elsewhere])
+        plain = self.run_install([], in_chat=True)
+        self.assertIn(
+            "过期登记（Orca 里指向 seats/orca/ 下已不存在于清单的旧路径，请手动移除）：",
+            plain.stdout,
+        )
+        self.assertIn("旧位置登记（指向其他目录下的 Mortise，请手动移除）：", plain.stdout)
+        self.assertIn(f"  {elsewhere}", plain.stdout)
 
 
 if __name__ == "__main__":
