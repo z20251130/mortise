@@ -138,7 +138,7 @@
 - Consumes: Task 2 完成后的全绿基线。
 - Produces: 技能恰四处改写（对照表逐字，见 Step 1）；重建后逐字节分发到 9 个岗位包；spec 验收判据 1–3 的新鲜证据。
 
-- [ ] **Step 1: 四处改写（逐字对照表）**
+- [x] **Step 1: 四处改写（逐字对照表）**
 
 | # | 位置 | 原文（逐字） | 改为（逐字） |
 |---|---|---|---|
@@ -149,19 +149,19 @@
 
 围栏内三空格缩进保持原样；该文件其余内容（铁律围栏、常见失败、危险信号——STOP、防止自我合理化、关键模式、何时应用各段）与 frontmatter 一字不动；该技能无 `references/` 目录，spec「如有 references 同步」无可同步项。
 
-- [ ] **Step 2: 禁词自查后重建**
+- [x] **Step 2: 禁词自查后重建**
 
 对照禁词表自查 diff 新增行（尤其 `岗位包`——`src/skills/` 的平台词守卫禁它）；然后 `python3 scripts/build.py && python3 scripts/build.py --check` 退出 0，stdout 含 `构建完成：9 个岗位包` 与 `check 通过`（技能源改动后必须重建，否则 `--check` 报漂移）——此步即验收判据 1 的证据。
 
-- [ ] **Step 3: 全量回归**
+- [x] **Step 3: 全量回归**
 
 `bash tests/run-all.sh` 退出 0，stdout 含 `ALL GREEN`（三段依次：`--check` 零漂移 → Python 全套件 → Bash 编排套件）——此步即验收判据 2 的证据。
 
-- [ ] **Step 4: 改动面审计与验收判据 3 证据**
+- [x] **Step 4: 改动面审计与验收判据 3 证据**
 
 `git status --porcelain` 与 `git diff --stat` 核对改动面恰为：`src/harness/using-mortise.md.tmpl`、`src/skills/verification-before-completion/SKILL.md`、`tests/test_isolation_and_harnesses.py`、18 个构建再建的 `seats/orca/<id>/.agents/skills/{using-mortise,verification-before-completion}/SKILL.md`，以及需求夹内文档与本需求卡片（统筹官记账产生）；工作树里若有其他需求的未提交改动，不属本计划、单独列出即可。`seats/**` 无手改痕迹。判据 3 证据：`grep -l "写进最终消息" seats/orca/*/.agents/skills/using-mortise/SKILL.md | wc -l` 输出 `9`；`grep -ic orca seats/orca/*/.agents/skills/using-mortise/SKILL.md` 每个文件输出 `0`。
 
-- [ ] **Step 5: 交付报告**
+- [x] **Step 5: 交付报告**
 
 报告载明：改动文件清单、四处改写 diff、全量测试摘要、验收判据 1–3 证据（命令 + 退出码 + 输出关键行）、疑虑。全部改动保持未提交，不执行任何 git 写操作。
 
@@ -169,4 +169,4 @@
 
 ## 交付后验收（业主 / 统筹官执行，非开发任务）
 
-- [ ] **最终消息落位（spec 验收 4）：** 业主任选一个岗位 Bot 新开会话（已开着的会话要 `/clear` 或新开才重读模板），提一个问题：回答正文出现在最终消息里，而非只在「工作了 X 秒」折叠区；顺带观察该 Bot 的提问与证据也不再遗留在折叠区。抽查通过后由统筹官按 `tracking-requirements` 记交付流转。
+- [x] **最终消息落位（spec 验收 4）：** 业主任选一个岗位 Bot 新开会话（已开着的会话要 `/clear` 或新开才重读模板），提一个问题：回答正文出现在最终消息里，而非只在「工作了 X 秒」折叠区；顺带观察该 Bot 的提问与证据也不再遗留在折叠区。抽查通过后由统筹官按 `tracking-requirements` 记交付流转。
