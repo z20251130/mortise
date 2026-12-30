@@ -97,7 +97,7 @@
 - Consumes: Task 1 的 RED 断言。
 - Produces: 模板恰两处新增（逐字、位置定案见 Step 1–2）；重建后 9 个岗位章程各含「写进最终消息」两次（铁律句、表格行各一次）；本模块测试全绿。
 
-- [ ] **Step 1: 铁律段末句（逐字）**
+- [x] **Step 1: 铁律段末句（逐字）**
 
 在「## 流程优先铁律」段内、「完工宣称之前必须先过 `verification-before-completion` 的五步验证闸门：识别证明命令 → 本轮完整运行 → 读完整输出与退出码 → 核实是否证成宣称 → 携带证据陈述。」段之后、「## 危险信号」标题之前，插入一个独立段落（前后各留一个空行），文字逐字为：
 
@@ -107,7 +107,7 @@
 
 该段以外的模板内容（含上述五步箭头行与 frontmatter）一字不动。
 
-- [ ] **Step 2: 危险信号表末行（逐字）**
+- [x] **Step 2: 危险信号表末行（逐字）**
 
 在表格最后一行 `| 「验证就算了，我看一眼没问题」 | 完工宣称之前先跑 `verification-before-completion`。 |` 之后追加一行，逐字为：
 
@@ -115,15 +115,15 @@
 | 「正文写在工具调用前面，最后一句带过就行」 | 宿主会折叠工具调用前的文字，业主只看得到最后一条消息；回答、提问与证据一律写进最终消息。 |
 ```
 
-- [ ] **Step 3: 禁词自查后重建**
+- [x] **Step 3: 禁词自查后重建**
 
 对照 Global Constraints 禁词表逐行自查 diff 中的新增文字（应全部干净）；然后 `python3 scripts/build.py`（stdout 含 `构建完成：9 个岗位包`）——9 个 `seats/orca/<id>/.agents/skills/using-mortise/SKILL.md` 由此再建；再跑 `python3 scripts/build.py --check` 退出 0（stdout 含 `check 通过`）。
 
-- [ ] **Step 4: 确认 GREEN 与守卫全绿**
+- [x] **Step 4: 确认 GREEN 与守卫全绿**
 
 `python3 -m unittest tests.test_isolation_and_harnesses -v` 退出 0：Task 1 新方法转 GREEN（RED→GREEN 证据链闭合）；同模块的平台词守卫 `test_skills_carry_no_platform_specific_wording` 与六条红线扫描全绿，即模板新增行未触禁词。
 
-- [ ] **Step 5: 交付报告**
+- [x] **Step 5: 交付报告**
 
 报告载明：模板 diff（应恰两处新增）、重建与 `--check` 输出关键行、测试摘要（RED→GREEN）、疑虑。全部改动保持未提交。
 
