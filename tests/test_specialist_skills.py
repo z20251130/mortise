@@ -1,4 +1,4 @@
-"""Specialist skill tests: the seven specialist skill modules.
+"""Specialist skill tests: the eight specialist skill modules.
 
 Covers the builder's SKILL.md frontmatter contract (``name`` +
 ``description`` only, description opens with the bootstrap prefix,
@@ -6,13 +6,13 @@ name+description within the size budget), the purification red lines
 (legacy archive brand, remote doc carrier and its CLI, host subagent
 mechanisms, model-tier prompts, Git worktree rules, browser visual
 companion), the zero-topology / zero-ledger decoupling contract for the
-developer / debugger / reviewer / auditor / skill-writer modules, and a real
-run of the find-polluter.sh bisection script against a constructed
-shared-state pollution scenario in a temp directory.
+developer / debugger / reviewer / auditor / skill-writer / ux-designer
+modules, and a real run of the find-polluter.sh bisection script against
+a constructed shared-state pollution scenario in a temp directory.
 
 Forbidden red-line literals are assembled from fragments so this test
 file itself never contains them; the topology/ledger tokens are checked
-only inside the seven skill directories, so they appear here literally.
+only inside the specialist skill directories, so they appear here literally.
 """
 
 import shutil
@@ -36,7 +36,7 @@ from _shared import (
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
 SKILLS = MORTISE_ROOT / "src" / "skills"
 
-SEVEN_SKILLS = (
+SPECIALIST_SKILLS = (
     "executing-tasks",
     "test-driven-development",
     "receiving-code-review",
@@ -44,6 +44,7 @@ SEVEN_SKILLS = (
     "reviewing-changes",
     "auditing-changes",
     "writing-skills",
+    "designing-ux",
 )
 
 EXPECTED_FILES = tuple(
@@ -68,10 +69,12 @@ EXPECTED_FILES = tuple(
         "writing-skills/references/flowcharts.md",
         "writing-skills/references/graphviz-conventions.dot",
         "writing-skills/references/testing-skills.md",
+        "designing-ux/SKILL.md",
+        "designing-ux/references/design-patterns.md",
     ]
 )
 
-# 零拓扑/零台账：七个专业模块对外部团队拓扑零感知，绝不出现调用者身份
+# 零拓扑/零台账：各专业模块对外部团队拓扑零感知，绝不出现调用者身份
 # 分支或台账/看板耦合（spec §6.1 红线、§1.4 反目标）。
 TOPOLOGY_FORBIDDEN = (
     "coordinator",
@@ -104,17 +107,17 @@ class SpecialistSkillTests(unittest.TestCase):
 
     # ---------- Step 1 契约：frontmatter 预算 + 文件清单 + 六红线 + 零拓扑 ----------
 
-    def test_frontmatter_and_universal_zero_topology_for_seven_skills(self):
+    def test_frontmatter_and_universal_zero_topology_for_specialist_skills(self):
         # 文件清单逐一对齐：既不缺计划点名的文件，也没有计划外的多余文件
         actual = sorted(
             str(p.relative_to(SKILLS))
-            for folder in SEVEN_SKILLS
+            for folder in SPECIALIST_SKILLS
             for p in (SKILLS / folder).rglob("*")
             if p.is_file()
         )
         self.assertEqual(actual, sorted(EXPECTED_FILES))
         # 构建器 frontmatter 契约：仅 name/description，何时使用：开头，总长 ≤1024
-        for name in SEVEN_SKILLS:
+        for name in SPECIALIST_SKILLS:
             text = self._skill_text(name)
             fields = parse_frontmatter(text, name)
             self.assertEqual(sorted(fields), ["description", "name"], name)
@@ -128,7 +131,7 @@ class SpecialistSkillTests(unittest.TestCase):
             self.assertLessEqual(
                 budget, FRONTMATTER_BUDGET, f"{name}: name+description 超预算"
             )
-        # 六红线净化 + 零拓扑/零台账：7 个目录全部文件逐一扫描
+        # 六红线净化 + 零拓扑/零台账：8 个目录全部文件逐一扫描
         for rel in EXPECTED_FILES:
             text = self._module_file_text(rel)
             for frags, token in zip(FORBIDDEN_FRAGMENTS, FORBIDDEN_PURIFICATION):
@@ -306,7 +309,7 @@ class SpecialistSkillTests(unittest.TestCase):
         self.assertIn("无指引对照", testing)
         self.assertIn("压力", testing)
         # 物理不存在 render-graphs* 与 CLAUDE_MD_TESTING.md，正文亦无引用
-        for folder in SEVEN_SKILLS:
+        for folder in SPECIALIST_SKILLS:
             for path in (SKILLS / folder).rglob("*"):
                 self.assertFalse(
                     "render-graphs" in path.name or "CLAUDE_MD_TESTING" in path.name,
@@ -321,6 +324,67 @@ class SpecialistSkillTests(unittest.TestCase):
         for rel in EXPECTED_FILES:
             body = self._module_file_text(rel)
             self.assertNotIn("../using-", body, rel)
+
+    def test_designing_ux_enforces_three_entries_required_slots_and_safety_guards(self):
+        text = self._skill_text("designing-ux")
+        patterns = self._module_file_text("designing-ux/references/design-patterns.md")
+        for token in (
+            "references/design-patterns.md",
+            "DESIGN.md",
+            "ux-spec.md",
+            "扫描模式",
+            "种子模式",
+            "严禁静默覆盖",
+            "刷新",
+            "合并",
+            "重写",
+            "渐进打磨",
+            "推倒重做",
+            "说服型",
+            "操作型",
+            "阅读型",
+            "体验型",
+            "混合型",
+            "设计判断",
+            "全状态矩阵",
+            "正常态",
+            "空态",
+            "加载态",
+            "部分态",
+            "错误态",
+            "极值态",
+            "禁用与只读态",
+            "不适用",
+            "不可变 UX 决策",
+            "必须实现形态",
+            "禁止降级为",
+            "未决决策",
+            "优先于反模板",
+            "prefers-reduced-motion",
+            "4.5:1",
+            "44×44",
+            "24×24",
+            "CLI",
+            "TUI",
+            "100% 只读",
+        ):
+            self.assertIn(token, text, f"designing-ux/SKILL.md 缺少契约要素: {token}")
+        for pat_token in (
+            "colors",
+            "typography",
+            "rounded",
+            "spacing",
+            "components",
+            "Overview",
+            "Elevation & Depth",
+            "Do's and Don'ts",
+            "说服型",
+            "操作型",
+            "阅读型",
+            "体验型",
+            "混合型",
+        ):
+            self.assertIn(pat_token, patterns, f"design-patterns.md 缺少要素: {pat_token}")
 
 
 if __name__ == "__main__":
