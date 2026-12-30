@@ -27,8 +27,8 @@ PURPOSE = (
 
 COORDINATOR_PURPOSE = (
     PURPOSE
-    + "向其他岗位 Bot 派活时按任务隔离会话：新任务、盲审或终审加 `--chat new` 新开会话，"
-    "同一任务的续轮、答疑或修复复用原会话 `--chat <id>`，避免默落对方 Home Chat。"
+    + "向其他岗位 Bot 派活时按任务隔离会话：新任务、盲审、终审、换人复修或原会话已关/不可达时加 `--chat new` 新开会话，"
+    "同任务续轮、答疑或常规修复复用原会话 `--chat <id>`，避免默落对方 Home Chat。"
 )
 
 
@@ -72,6 +72,7 @@ class ReadmeTests(unittest.TestCase):
         for tok in ("--chat new", "--chat <id>", "Home Chat"):
             self.assertEqual(text.count(tok), 1, tok)
         self.assertEqual(text.count("--chat"), 2, "--chat")
+        self.assertEqual(text.lower().count("home chat"), 1, "home chat")
 
     def test_readme_install_section_is_complete(self):
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
@@ -125,13 +126,18 @@ class ReadmeTests(unittest.TestCase):
             self.assertNotIn(gone, text, gone)
 
     def test_session_routing_tokens_stay_out_of_cross_platform_src(self):
+        targets = [
+            p
+            for sub in ("src/skills", "src/harness")
+            for p in iter_text_files(MORTISE_ROOT / sub)
+        ]
+        targets.append(MORTISE_ROOT / "src/roles.json")
         hits = []
-        for sub in ("src/skills", "src/harness"):
-            for p in iter_text_files(MORTISE_ROOT / sub):
-                content = p.read_text(encoding="utf-8").lower()
-                for tok in ("--chat", "home chat"):
-                    if tok in content:
-                        hits.append(f"{p.relative_to(MORTISE_ROOT).as_posix()}: {tok}")
+        for p in targets:
+            content = p.read_text(encoding="utf-8").lower()
+            for tok in ("--chat", "home chat"):
+                if tok in content:
+                    hits.append(f"{p.relative_to(MORTISE_ROOT).as_posix()}: {tok}")
         self.assertEqual(hits, [])
 
 
