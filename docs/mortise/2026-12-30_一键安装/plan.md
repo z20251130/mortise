@@ -215,15 +215,15 @@
 - Consumes: Task 2–4 全部已完成的改动。
 - Produces: UX 夹 spec 中已失效非目标的撤销标注；spec 验收判据 1–3 的新鲜证据。
 
-- [ ] **Step 1: 撤销标注**
+- [x] **Step 1: 撤销标注**
 
 `docs/mortise/2026-12-29_新增UX设计师岗位/spec.md`「### 非目标」中的条目「不在本仓新增宿主 Bot 自动安装脚本或生成 Bot 负责内容文件（沿用 `README.md` 表格维护）。」在该条目内追加撤销标注：（已由需求 20261230173439 一键安装撤销：本仓新增 `scripts/install.py` 安装器与 `src/bot-charters.json` 章程真源）。只改这一条，该 spec 其余内容一字不动。
 
-- [ ] **Step 2: 全量回归与交付卫生**
+- [x] **Step 2: 全量回归与交付卫生**
 
 `python3 scripts/build.py && python3 scripts/build.py --check` 退出 0（stdout 含 `构建完成：9 个岗位包` 与 `check 通过`）；`bash tests/run-all.sh` 退出 0（`ALL GREEN`）；`git status --porcelain` 与 `git diff --stat` 核对改动面恰为：`src/bot-charters.json`（新增）、`scripts/build.py`、`scripts/install.py`（新增）、`README.md`、`AGENTS.md`、`tests/test_build.py`、`tests/test_install.py`（新增）、`tests/test_readme.py`、`docs/mortise/2026-12-30_一键安装/`（需求夹）、`docs/mortise/2026-12-29_新增UX设计师岗位/spec.md`（一处标注）、`seats/orca/manifest.json`（新增产物）；确认 `tests/test_isolation_and_harnesses.py`、`tests/test_skill_wording.py`、`tests/_shared.py` 无 diff，`seats/orca/<岗位id>/` 下零改动。全部改动保持未提交，不执行任何 git 写操作。
 
-- [ ] **Step 3: 交付报告**
+- [x] **Step 3: 交付报告**
 
 报告逐条给出 spec 验收判据 1–3 的证据（命令 + 退出码 + 输出关键行）：构建与零漂移；全量测试 `ALL GREEN`；红线与守卫未放松（三守卫文件零 diff、`git diff --stat` 无岗位包内文件）。
 
@@ -233,7 +233,7 @@
 
 以下对应 spec 验收判据 4–7，需真机 Orca，由统筹官在开发交付、过审入库后组织业主执行：
 
-- [ ] **幂等重跑（spec 验收 4）：** 业主在本机 Bot 聊天里跑 `python3 <Mortise 目录>/scripts/install.py --dry-run` 退出 0，输出「已登记 9」与 9 个「已建」（统筹官标「已建·章程过期」），不出现新卡片；去掉 `--dry-run` 再跑退出 0，汇总「本次登记 0、本次出卡 0」，无新卡片，`orca repo list` 与 `orca bot list` 条目数不变。
-- [ ] **纯终端行为（spec 验收 6）：** 普通终端对一份临时克隆先 `python3 scripts/build.py` 再 `python3 scripts/install.py --dry-run` → 退出 0、9 岗标「待出卡」、不登记；然后真跑 → 登记完成、不出卡、退出 2、末尾打印到 Bot 聊天里运行的命令，`orca repo list` 多出 9 条（验后请业主自行清理该临时克隆的登记或留作真机补装）。
-- [ ] **提示词闭环（spec 验收 7）：** 从 README 复制提示词（目录改成现有 Mortise 检出）发给任一 Orca Bot → Bot 完成 `git pull` 与脚本运行，聊天里出现「Mortise 安装结果」表格（已登记 9、本次 0、表头含版本短哈希）与两步提醒；统筹官一行标「已建·章程过期」并给出含 `--chat new` 的新句；无新卡片；Bot 未自行创建或修改任何 Bot。
-- [ ] **首装与补装（spec 验收 5）：** 以 `tests/test_install.py` 桩用例为准（本机 9 Bot 已装齐无法真机复现首装）；下一次新增岗位时在 Bot 聊天里重跑命令，预期只出 1 张卡。
+- [x] **幂等重跑（spec 验收 4）：** 业主在本机 Bot 聊天里跑 `python3 <Mortise 目录>/scripts/install.py --dry-run` 退出 0，输出「已登记 9」与 9 个「已建」（统筹官标「已建·章程过期」），不出现新卡片；去掉 `--dry-run` 再跑退出 0，汇总「本次登记 0、本次出卡 0」，无新卡片，`orca repo list` 与 `orca bot list` 条目数不变。
+- [x] **纯终端行为（spec 验收 6）：** 普通终端对一份临时克隆先 `python3 scripts/build.py` 再 `python3 scripts/install.py --dry-run` → 退出 0、9 岗标「待出卡」、不登记；然后真跑 → 登记完成、不出卡、退出 2、末尾打印到 Bot 聊天里运行的命令，`orca repo list` 多出 9 条（验后请业主自行清理该临时克隆的登记或留作真机补装）。
+- [x] **提示词闭环（spec 验收 7）：** 从 README 复制提示词（目录改成现有 Mortise 检出）发给任一 Orca Bot → Bot 完成 `git pull` 与脚本运行，聊天里出现「Mortise 安装结果」表格（已登记 9、本次 0、表头含版本短哈希）与两步提醒；统筹官一行标「已建·章程过期」并给出含 `--chat new` 的新句；无新卡片；Bot 未自行创建或修改任何 Bot。
+- [x] **首装与补装（spec 验收 5）：** 以 `tests/test_install.py` 桩用例为准（本机 9 Bot 已装齐无法真机复现首装）；下一次新增岗位时在 Bot 聊天里重跑命令，预期只出 1 张卡。

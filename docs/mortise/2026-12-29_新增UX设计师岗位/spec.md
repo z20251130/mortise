@@ -34,7 +34,7 @@ Mortise 现有 7 个工程岗位覆盖需求梳理、架构规划、TDD 实现�
 - 不改动冻结的需求卡片 schema 与本地看板解析器（直接复用既有 `assets/` 目录与 `requirement-track <定位> 产物:<目标>`）。
 - 不改动 `scripts/build.py` 的 `ROLE_FIELDS` 声明式 schema 结构。
 - 不将用户访谈研究或跨项目设计系统治理平台拆成第 3 个独立技能。
-- 不在本仓新增宿主 Bot 自动安装脚本或生成 Bot 负责内容文件（沿用 `README.md` 表格维护）。
+- 不在本仓新增宿主 Bot 自动安装脚本或生成 Bot 负责内容文件（沿用 `README.md` 表格维护）。（已由需求 20261230173439 一键安装撤销：本仓新增 `scripts/install.py` 安装器与 `src/bot-charters.json` 章程真源）
 
 ### 反目标
 
