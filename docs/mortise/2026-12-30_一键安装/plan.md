@@ -108,27 +108,27 @@
 
 - `check_project` 零逻辑改动：期望树多出清单一项后，缺失 / 漂移 / 多余由既有比对与反扫自动覆盖。
 
-- [ ] **Step 1: 在 `tests/test_build.py` 编写失败契约测试**
+- [x] **Step 1: 在 `tests/test_build.py` 编写失败契约测试**
 
 ①`seats/orca` 条目集断言改形：构建后 `seats/orca/` 顶层 = 9 个岗位目录 + `manifest.json`（目录集恰等于 `ROLE_IDS`，清单为文件）；既有「岗位包顶层只含 `.agents/skills/`」断言保持。②新增清单渲染用例：manifest 存在、恰 9 项、顺序与 `roles.json` 一致、每项恰四字段、`purpose` 与 `src/bot-charters.json` 对应值逐字相同、字节级格式为 indent 2 + 末尾换行、mode 0644。③新增 `--check` 覆盖用例各一：手删 `seats/orca/manifest.json` → 报缺失；改动其一个字节 → 报漂移；在 `seats/orca/` 放清单以外的多余文件 → 报多余。④新增 charter 校验用例：缺文件、顶层结构不是 `{"charters": ...}`、缺岗位、含未知岗位、空串、长度 201、含换行——各自失败且报错消息点名岗位与字段。
 
-- [ ] **Step 2: 确认 RED**
+- [x] **Step 2: 确认 RED**
 
 `python3 -m unittest tests.test_build -v` 新用例全部失败（文件缺失 / 行为缺失），既有用例不因改形断言误红。
 
-- [ ] **Step 3: 写 `src/bot-charters.json`**
+- [x] **Step 3: 写 `src/bot-charters.json`**
 
 顶层恰 `{"charters": {...}}`；键集合恰为 `coordinator`、`analyst`、`architect`、`developer`、`debugger`、`reviewer`、`auditor`、`skill-writer`、`ux-designer`；值从 `README.md`「负责内容（建 Bot 时原样填入）」表格逐字搬运（单行、1–200 字符；统筹官那条含 `--chat new` 与 `--chat <id>`，190 字符，逐字含反引号与星标）。不进 `ROLE_FIELDS`，`validate_config` 不改。
 
-- [ ] **Step 4: 改 `scripts/build.py`**
+- [x] **Step 4: 改 `scripts/build.py`**
 
 新增读取与校验 `src/bot-charters.json` 的函数（命名由构建者定），在 `render_expected_tree` 中与 `roles.json` 一同加载、校验；错误消息按 spec 点名，形如：缺文件 / 非法 JSON / 顶层结构错按现有 `_fail` 风格点名文件与问题；`岗位「<id>」的负责内容长度 <N> 越界（须为 1–200 字符）`；`岗位「<id>」的负责内容不得含换行`；`bot-charters.json 缺少岗位: <id>`；`bot-charters.json 含未知岗位: <id>`。`render_expected_tree` 增产 `seats/orca/manifest.json`（契约见 Interfaces；`path` 为相对仓根的 POSIX 路径 `seats/orca/<id>`）。`check_project`、`build_project`、`validate_config`、`ROLE_FIELDS`、控制台成功输出 `构建完成：9 个岗位包 → <路径>` 均不改。
 
-- [ ] **Step 5: 确认 GREEN 并全量回归**
+- [x] **Step 5: 确认 GREEN 并全量回归**
 
 `python3 scripts/build.py && python3 scripts/build.py --check` 退出 0，stdout 含 `构建完成：9 个岗位包` 与 `check 通过`；真实仓 `seats/orca/manifest.json` 由构建生成（预期新增的产物）；`bash tests/run-all.sh` 退出 0（`ALL GREEN`）。
 
-- [ ] **Step 6: 交付报告**
+- [x] **Step 6: 交付报告**
 
 `git diff --stat` 确认 `seats/orca/<岗位id>/` 下零改动、只有 `seats/orca/manifest.json` 新增；报告载明改动文件清单、测试摘要（含 RED→GREEN 证据）与疑虑。
 

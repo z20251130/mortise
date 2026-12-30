@@ -1,5 +1,8 @@
 """Builder tests: seat-package builder — seats/orca/<id>/ holds skills only.
 
+``seats/orca/`` also carries a generated ``manifest.json`` (roles summary with
+the bot-charter texts from ``src/bot-charters.json``).
+
 Covers the real ``mortise/src/`` registry contract (roles-only schema, with
 skill checking disabled) and full-chain fixture compilation into Orca seat
 packages in temporary directories (with skill checking enabled). Fixture
@@ -69,9 +72,11 @@ class BuildAndHarnessTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o755, str(d))
             for f in [p for p in seats.rglob("*") if p.is_file()]:
                 self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o644, str(f))
-            self.assertEqual(
-                sorted(p.name for p in (seats / "orca").iterdir()), sorted(ROLE_IDS)
-            )
+            orca_top = sorted(p.name for p in (seats / "orca").iterdir())
+            self.assertEqual(orca_top, sorted([*ROLE_IDS, "manifest.json"]))
+            self.assertTrue((seats / "orca" / "manifest.json").is_file())
+            for rid in ROLE_IDS:
+                self.assertTrue((seats / "orca" / rid).is_dir(), f"{rid} 应为岗位包目录")
             coord = seats / "orca" / "coordinator"
             for rel in (
                 ".agents/skills/using-mortise/SKILL.md",
@@ -94,6 +99,141 @@ class BuildAndHarnessTests(unittest.TestCase):
             for legacy in build.LEGACY_PRODUCT_PATHS:
                 self.assertFalse((root / legacy).exists(), legacy)
 
+    def test_manifest_json_renders_roles_from_charters(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root)
+            manifest_path = root / "seats/orca/manifest.json"
+            self.assertTrue(manifest_path.is_file(), "构建应生成 seats/orca/manifest.json")
+            raw = manifest_path.read_bytes()
+            doc = json.loads(raw.decode("utf-8"))
+            charters_doc = json.loads(
+                (root / "src/bot-charters.json").read_text(encoding="utf-8")
+            )
+            roles = build.load_config(root)
+            self.assertEqual(set(doc), {"roles"})
+            self.assertEqual(len(doc["roles"]), 9)
+            self.assertEqual([r["id"] for r in doc["roles"]], [r["id"] for r in roles])
+            for item, role in zip(doc["roles"], roles):
+                self.assertEqual(set(item), {"id", "name", "purpose", "path"})
+                self.assertEqual(item["id"], role["id"])
+                self.assertEqual(item["name"], role["zhName"])
+                self.assertEqual(
+                    item["purpose"], charters_doc["charters"][role["id"]], role["id"]
+                )
+                self.assertEqual(item["path"], f"seats/orca/{role['id']}")
+            expected_bytes = (
+                json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+            ).encode("utf-8")
+            self.assertEqual(raw, expected_bytes, "manifest 字节级格式：indent 2 + 末尾换行")
+            self.assertEqual(stat.S_IMODE(manifest_path.stat().st_mode), 0o644)
+
+    def test_check_covers_manifest_missing_drift_and_stray(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root)
+            self.assertEqual(build.check_project(root), [])
+
+            manifest = root / "seats/orca/manifest.json"
+            manifest.unlink(missing_ok=True)
+            self.assertTrue(
+                any(
+                    "缺失" in i and "seats/orca/manifest.json" in i
+                    for i in build.check_project(root)
+                )
+            )
+
+            build.build_project(root)
+            raw = bytearray(manifest.read_bytes())
+            raw[-1] ^= 0x01
+            manifest.write_bytes(raw)
+            self.assertTrue(
+                any(
+                    "漂移" in i and "seats/orca/manifest.json" in i
+                    for i in build.check_project(root)
+                )
+            )
+
+            build.build_project(root)
+            stray = root / "seats/orca/STRAY.txt"
+            stray.write_text("stray\n", encoding="utf-8")
+            self.assertTrue(
+                any(
+                    "多余" in i and "seats/orca/STRAY.txt" in i
+                    for i in build.check_project(root)
+                )
+            )
+
+    def test_charter_validation_errors_name_role_and_field(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            roles = build.load_config(root)
+            path = root / "src/bot-charters.json"
+
+            def write_charters(charters):
+                doc = {"charters": charters}
+                path.write_text(
+                    json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
+
+            good = {r["id"]: f"你是岗位：{r['id']}。" for r in roles}
+
+            # 缺文件
+            path.unlink(missing_ok=True)
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            self.assertIn("bot-charters.json", str(ctx.exception))
+            self.assertIn("缺少配置文件", str(ctx.exception))
+
+            # 顶层结构不是 {"charters": ...}
+            path.write_text('{"roles": []}\n', encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            self.assertIn("顶层结构", str(ctx.exception))
+            self.assertIn("charters", str(ctx.exception))
+
+            # 缺岗位
+            write_charters({k: v for k, v in good.items() if k != "reviewer"})
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            self.assertIn("缺少岗位", str(ctx.exception))
+            self.assertIn("reviewer", str(ctx.exception))
+
+            # 含未知岗位
+            write_charters({**good, "no-such-role": "x"})
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            self.assertIn("含未知岗位", str(ctx.exception))
+            self.assertIn("no-such-role", str(ctx.exception))
+
+            # 空串
+            write_charters({**good, "coordinator": ""})
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            message = str(ctx.exception)
+            self.assertIn("岗位「coordinator」", message)
+            self.assertIn("负责内容", message)
+            self.assertIn("越界", message)
+
+            # 长度 201
+            write_charters({**good, "debugger": "长" * 201})
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            message = str(ctx.exception)
+            self.assertIn("岗位「debugger」", message)
+            self.assertIn("负责内容", message)
+            self.assertIn("长度 201", message)
+            self.assertIn("越界", message)
+
+            # 含换行
+            write_charters({**good, "analyst": "第一行\n第二行"})
+            with self.assertRaises(ValueError) as ctx:
+                build.load_charters(root, roles)
+            message = str(ctx.exception)
+            self.assertIn("岗位「analyst」", message)
+            self.assertIn("负责内容", message)
+            self.assertIn("不得含换行", message)
+
     def test_removing_role_atomically_purges_stale_seat_directory(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_root(Path(td))
@@ -102,6 +242,15 @@ class BuildAndHarnessTests(unittest.TestCase):
             doc = {"roles": [r for r in build.load_config(root) if r["id"] != "auditor"]}
             (root / "src/roles.json").write_text(
                 json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            # 新契约：charters 键集合恰等于 roles 的岗位 id，删岗位须同步删键。
+            charters_doc = json.loads(
+                (root / "src/bot-charters.json").read_text(encoding="utf-8")
+            )
+            charters_doc["charters"].pop("auditor")
+            (root / "src/bot-charters.json").write_text(
+                json.dumps(charters_doc, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
             )
             build.build_project(root)
             self.assertFalse((root / "seats/orca/auditor").exists())

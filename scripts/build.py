@@ -8,8 +8,8 @@
 - Schema 非法（roles.json / SKILL.md frontmatter）时写 stderr 返回 1。
 
 每个岗位包只含 ``.agents/skills/``（本岗位技能，含构建器渲染的开场技能
-``using-mortise``）；Bot 的章程不在这里生成，它是建 Bot 时填的负责内容，见
-README。插件外壳（四宿主清单、钩子、市场索引、素材）已全部删除，岗位包经
+``using-mortise``）。``seats/orca/manifest.json`` 汇总九个岗位建 Bot 时填的
+负责内容，真源是 ``src/bot-charters.json``（与 README 表逐字一致）。插件外壳（四宿主清单、钩子、市场索引、素材）已全部删除，岗位包经
 「关联项目」被 Orca Bot 加载。
 """
 
@@ -26,6 +26,7 @@ from pathlib import Path
 
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 DESCRIPTION_MAX = 160
+CHARTER_MAX_LENGTH = 200
 SKILL_FRONTMATTER_MAX = 1024
 BOOTSTRAP_PREFIX = "何时使用："
 CHARTER_PREFIX = "何时使用：开始任何对话时"
@@ -83,6 +84,50 @@ def load_config(root: Path) -> list[dict]:
     if not isinstance(roles, list) or not roles:
         _fail("src/roles.json 的 roles 必须是非空数组")
     return roles
+
+
+def load_charters(root: Path, roles: list[dict]) -> dict[str, str]:
+    """读取并校验 src/bot-charters.json；返回 {岗位id: 负责内容}。
+
+    顶层必须是 {"charters": {岗位id: 负责内容}}，键集合恰等于 roles 的岗位
+    id（不缺、不多）；每值为非空单行字符串、长度 1–200。违规抛 ValueError，
+    消息点名岗位与字段。
+    """
+    path = Path(root) / "src" / "bot-charters.json"
+    if not path.is_file():
+        _fail(f"缺少配置文件: {path}")
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        _fail(f"读取 {path} 失败: {exc}")
+    except json.JSONDecodeError as exc:
+        _fail(f"{path} 不是合法 JSON: {exc}")
+    if (
+        not isinstance(doc, dict)
+        or set(doc) != {"charters"}
+        or not isinstance(doc["charters"], dict)
+    ):
+        _fail('src/bot-charters.json 顶层结构必须是 {"charters": {...}}')
+    charters = doc["charters"]
+    role_ids = [role["id"] for role in roles]
+    missing = [rid for rid in role_ids if rid not in charters]
+    if missing:
+        _fail(f"bot-charters.json 缺少岗位: {', '.join(missing)}")
+    unknown = sorted(set(charters) - set(role_ids))
+    if unknown:
+        _fail(f"bot-charters.json 含未知岗位: {', '.join(unknown)}")
+    for rid in role_ids:
+        value = charters[rid]
+        if not isinstance(value, str):
+            _fail(f"岗位「{rid}」的负责内容必须是非空字符串")
+        if "\n" in value or "\r" in value:
+            _fail(f"岗位「{rid}」的负责内容不得含换行")
+        if not 1 <= len(value) <= CHARTER_MAX_LENGTH:
+            _fail(
+                f"岗位「{rid}」的负责内容长度 {len(value)} 越界"
+                f"（须为 1–{CHARTER_MAX_LENGTH} 字符）"
+            )
+    return charters
 
 
 def parse_skill_frontmatter(text: str, source: str) -> tuple[str, str]:
@@ -267,14 +312,15 @@ def render_expected_tree(root: Path) -> dict[str, bytes]:
     """在内存中渲染全部目标文件。
 
     返回 {相对 root 的 POSIX 路径: 字节内容}，覆盖每个岗位包的
-    ``.agents/skills/``（using-mortise 及 roles.json 声明的全部技能）与
-    统筹官专属的 role-roster.md。每个岗位包顶层只含 ``.agents/skills/``；
-    Bot 的章程不在这里生成，它是建 Bot 时填的负责内容，见 README。
+    ``.agents/skills/``（using-mortise 及 roles.json 声明的全部技能）、统筹官
+    专属的 role-roster.md，以及汇总建 Bot 负责内容的 ``seats/orca/manifest.json``
+    （真源 src/bot-charters.json）。每个岗位包顶层只含 ``.agents/skills/``。
     Schema 或被引用技能非法时抛 ValueError。
     """
     root = Path(root)
     roles = load_config(root)
     validate_config(roles, root, require_skills=True)
+    charters = load_charters(root, roles)
 
     src = root / "src"
     harness = src / "harness"
@@ -296,6 +342,20 @@ def render_expected_tree(root: Path) -> dict[str, bytes]:
             tree[
                 f"{base}/.agents/skills/orchestrating-plans/references/role-roster.md"
             ] = _render_roster(role, roles).encode("utf-8")
+    manifest = {
+        "roles": [
+            {
+                "id": role["id"],
+                "name": role["zhName"],
+                "purpose": charters[role["id"]],
+                "path": seat_prefix(role),
+            }
+            for role in roles
+        ]
+    }
+    tree["seats/orca/manifest.json"] = (
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    ).encode("utf-8")
     return tree
 
 
