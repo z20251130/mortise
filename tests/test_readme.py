@@ -16,12 +16,19 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from _shared import ROLE_IDS
+from test_isolation_and_harnesses import iter_text_files
 
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
 
 PURPOSE = (
     "你是**{zhName}**岗位。开始任何回应或行动之前，先调用 `using-mortise` 技能读你的岗位章程，"
     "并照它行事；整个会话期间你就是这个岗位。"
+)
+
+COORDINATOR_PURPOSE = (
+    PURPOSE
+    + "向其他岗位 Bot 派活时按任务隔离会话：新任务、盲审或终审加 `--chat new` 新开会话，"
+    "同一任务的续轮、答疑或修复复用原会话 `--chat <id>`，避免默落对方 Home Chat。"
 )
 
 
@@ -54,12 +61,17 @@ class ReadmeTests(unittest.TestCase):
                 f"| {role['zhName']} | {role['zhName']} | {role['description']} |",
                 role["id"],
             )
-            purpose = PURPOSE.format(zhName=role["zhName"])
+            purpose = (
+                COORDINATOR_PURPOSE if role["id"] == "coordinator" else PURPOSE
+            ).format(zhName=role["zhName"])
             self.assertEqual(
                 p_row,
                 f"| {role['zhName']} | {purpose} |",
                 role["id"],
             )
+        for tok in ("--chat new", "--chat <id>", "Home Chat"):
+            self.assertEqual(text.count(tok), 1, tok)
+        self.assertEqual(text.count("--chat"), 2, "--chat")
 
     def test_readme_install_section_is_complete(self):
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
@@ -70,6 +82,7 @@ class ReadmeTests(unittest.TestCase):
             "设置 → 技能 → 关联项目",
             "点名目标仓库目录",
             "seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py",
+            "如果这次更新改了负责内容表里的话",
         ):
             self.assertIn(needle, text, needle)
         for rid in ROLE_IDS:
@@ -110,6 +123,16 @@ class ReadmeTests(unittest.TestCase):
             "章程指引",
         ):
             self.assertNotIn(gone, text, gone)
+
+    def test_session_routing_tokens_stay_out_of_cross_platform_src(self):
+        hits = []
+        for sub in ("src/skills", "src/harness"):
+            for p in iter_text_files(MORTISE_ROOT / sub):
+                content = p.read_text(encoding="utf-8").lower()
+                for tok in ("--chat", "home chat"):
+                    if tok in content:
+                        hits.append(f"{p.relative_to(MORTISE_ROOT).as_posix()}: {tok}")
+        self.assertEqual(hits, [])
 
 
 if __name__ == "__main__":
