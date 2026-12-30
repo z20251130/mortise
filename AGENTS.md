@@ -6,7 +6,7 @@
 
 - **`src/` 是唯一手工维护区**：角色注册表（`src/roles.json`）、技能模块（`src/skills/`，含统筹官的看板技能 `viewing-ledger-board` 及其 `board/` 服务）、开场技能模板（`src/harness/using-mortise.md.tmpl`）。
 - **生成物绝不手改**：`seats/orca/<id>/`（每岗位一个岗位包，里面是 `.agents/skills/` 技能）全部由构建器输出，手工改动会在下一次 `build --check` 中报漂移、缺失或多余文件。
-- **Bot 的章程不由本仓生成**：它是建 Bot 时填的负责内容，README 里有 8 句现成的话。不给它加模板或安装命令。
+- **Bot 的章程不由本仓生成**：它是建 Bot 时填的负责内容，README 里有 9 句现成的话。不给它加模板或安装命令。
 - **旧插件外壳不得回来**：`roles/`、`.claude-plugin/`、`.agents/plugins/` 与 `src/project.json` 是已删除的插件外壳，任何改动都不得把它们带回来。
 - **增删角色只走 `src/roles.json`**：加一段角色声明（或删一段），其余全由构建器处理；被删岗位的包会在下一次构建时随 `seats/` 整体换掉，不残留。
 
@@ -34,7 +34,7 @@
 3. 零模型档位路由（不得按模型强弱分档写提示词或路由规则）。
 4. 零工作区隔离规则（不检测、不创建、不清理任何隔离工作副本）。
 5. 零浏览器可视化伴侣服务（不内嵌任何本地网页伴侣服务）。
-6. 零跨角色上行引用（除统筹官外的 7 个岗位包不得提及统筹官岗位名、其专属技能名或其台账路径）。
+6. 零跨角色上行引用（除统筹官外的 8 个岗位包不得提及统筹官岗位名、其专属技能名或其台账路径）。
 7. 零插件时代指路词（不得出现旧版按插件定位路径与插件归属的措辞；技能文档指路随附脚本统一用 `<本技能目录>` / `<X 技能目录>` 占位写法）。
 
 **词表的唯一权威定义在测试里（逐字扫描）**——第 1–6 条在 `tests/test_isolation_and_harnesses.py` 的 `REDLINE_GROUPS`，第 7 条在 `tests/test_skill_wording.py` 的 `LEGACY_WORDS`；本文件只描述类别，不罗列禁词原文。新增禁词先改测试词表，再清理内容。
@@ -52,6 +52,6 @@ mortise/
 ├── README.md / AGENTS.md / LICENSE     # 手写文档与许可证
 ├── scripts/build.py                    # 声明式构建器（--check 校验零漂移）
 ├── src/                                # [唯一真源] roles.json + skills/ + harness/
-├── seats/orca/<id>/                    # [生成] 8 个 Orca 岗位包（只有 .agents/skills/）
+├── seats/orca/<id>/                    # [生成] 9 个 Orca 岗位包（只有 .agents/skills/）
 └── tests/                              # Python 套件 + 编排脚本 Bash 套件 + run-all.sh
 ```

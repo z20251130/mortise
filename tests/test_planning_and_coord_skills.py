@@ -1,4 +1,4 @@
-"""Planning & coordination skill tests: the six planning/coordination skill
+"""Planning & coordination skill tests: the seven planning/coordination skill
 modules and the seven orchestrating-plans references.
 
 Covers the builder's SKILL.md frontmatter contract (``name`` +
@@ -31,9 +31,12 @@ from _shared import (
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
 SKILLS = MORTISE_ROOT / "src" / "skills"
 
+# 历史名 SIX_SKILLS：原六技能；brainstorming 迁出为 analyst 包的
+# clarifying-requirements 后，随附新增的 analyzing-requirements 一起纳入扫描。
 SIX_SKILLS = (
     "verification-before-completion",
-    "brainstorming",
+    "clarifying-requirements",
+    "analyzing-requirements",
     "orchestrating-plans",
     "finishing-a-development-branch",
     "reviewing-specs",
@@ -105,18 +108,16 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
                 if token in text:
                     self.fail(f"{rel} 含禁词 {'+'.join(frags)}（净化红线）")
 
-    # ---------- spec §6.2.2：brainstorming ----------
+    # ---------- spec §2.1：clarifying-requirements（brainstorming 迁移改造） ----------
 
-    def test_brainstorming_enforces_no_code_spike_non_git_tolerance_and_no_visual_server(self):
-        text = self._skill_text("brainstorming")
-        # 非 Git 目录自动跳过 requirement-track（直接落本地 spec.md 不报错）
+    def test_clarifying_requirements_enforces_no_code_spike_non_git_tolerance_and_no_visual_server(self):
+        text = self._skill_text("clarifying-requirements")
+        # 非 Git 目录（或交接单未指夹）直接落本地 spec.md 不报错
         self.assertIn("并非 Git 仓库", text)
-        self.assertIn("跳过 `requirement-track`", text)
         self.assertIn("spec.md", text)
-        # 代码级 Spike 委派开发/排障角色执行并清理，绝不亲自写
+        # 代码级探路（Spike）只写简报素材交调用流程派发 developer/debugger，绝不亲自写
         self.assertIn("Spike", text)
         self.assertIn("developer", text)
-        self.assertIn("清理未提交试验改动", text)
         self.assertIn("绝不亲自写", text)
         # 可构建性检查交 architect（或按其核对表自检）
         self.assertIn("reviewing-specs", text)
@@ -125,31 +126,59 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         self.assertNotIn(_j("visual", "-companion"), text)
         self.assertNotIn(_j("start", "-server"), text)
         self.assertNotIn(_j("server", ".cjs"), text)
-        # 定稿核对单与批准前硬闸门保留
+        # 定稿核对单与批准前硬闸门保留；定稿回执为终点
         self.assertIn("<HARD-GATE>", text)
         for cell in ("走查", "对照", "边界"):
             self.assertIn(cell, text)
-        # 联动 requirement-track 建档与记设计定稿
-        self.assertIn("requirement-track", text)
-        self.assertIn("梳理开始", text)
-        self.assertIn("设计定稿", text)
+        self.assertIn("定稿回执", text)
+        # R6：analyst 包不点名统筹官侧记账机制（逐词扫描之外的显式复核）
+        for banned in ("requirement-track", "tracking-requirements", "统筹官", "协调者"):
+            self.assertNotIn(banned, text, f"clarifying-requirements 不得引用 {banned}")
 
-    def test_planning_ready_ledger_prompt_in_brainstorming_and_orchestrating(self):
-        """计划就绪记账时序：brainstorming 在交 architect 写计划前保持 待排计划 态，
-        待 architect 将 plan.md 落盘回需求夹后再跑 计划就绪（确保自动挂载 plan.md）；
-        orchestrating-plans 起手同时兜底 待排计划 补记与未挂载 plan.md 补挂。"""
-        bs = self._skill_text("brainstorming")
+    def test_analyzing_requirements_cross_item_health_check(self):
+        text = self._skill_text("analyzing-requirements")
+        # 五类发现与全集推理纪律
+        for token in ("五类体检", "逻辑矛盾", "歧义词", "互相冲突的约束", "未言明假设", "缺失边缘场景"):
+            self.assertIn(token, text, f"analyzing-requirements 缺五类发现: {token}")
+        self.assertIn("逐条隔离审", text)
+        # 假设压力测试 → 探路简报素材交调用流程派发
+        self.assertIn("Spike", text)
+        self.assertIn("developer", text)
+        self.assertIn("通过", text)
+        self.assertIn("失败", text)
+        # 问题四件套、比例原则、复检与原地改写
+        for token in ("澄清问题", "设计判断", "明示留白", "复检", "跳过", "原地改写"):
+            self.assertIn(token, text, f"analyzing-requirements 缺契约要素: {token}")
+        # R6：analyst 包不点名统筹官侧记账机制
+        for banned in ("requirement-track", "tracking-requirements", "统筹官", "协调者"):
+            self.assertNotIn(banned, text, f"analyzing-requirements 不得引用 {banned}")
+
+    def test_tracking_requirements_carries_ledger_handoff_wording(self):
+        """原 brainstorming 的记账断言迁到统筹官侧：建档、梳理开始、设计定稿由
+        tracking-requirements 承载，且对照表/建档与流转段点名交接需求梳理师。"""
+        tr = (SKILLS / "tracking-requirements" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("requirement-track", tr)
+        self.assertIn("梳理开始", tr)
+        self.assertIn("设计定稿", tr)
+        self.assertIn("需求梳理师", tr)
+        self.assertIn("交接单", tr)
+
+    def test_planning_ready_ledger_prompt_in_orchestrating_and_tracking(self):
+        """计划就绪记账时序：orchestrating-plans 起手兑底 待排计划 补记与未挂载
+        plan.md 补挂；tracking-requirements 载 计划就绪 的对照表与自动挂载语义。
+        brainstorming 已迁出，spec 定稿与计划环节的衔接归统筹官侧技能（orchestrating-plans 与 tracking-requirements）。"""
         orch = self._skill_text("orchestrating-plans")
         tr = (SKILLS / "tracking-requirements" / "SKILL.md").read_text(encoding="utf-8")
-        for name, text in (("brainstorming", bs), ("orchestrating-plans", orch)):
-            self.assertIn("计划就绪", text, f"{name} 缺 计划就绪 记账提示")
-            self.assertIn("requirement-track <定位> 计划就绪", text, f"{name} 缺调用形态")
+        self.assertIn("计划就绪", orch, "orchestrating-plans 缺 计划就绪 记账提示")
+        self.assertIn("requirement-track <定位> 计划就绪", orch, "orchestrating-plans 缺调用形态")
+        self.assertIn("计划就绪", tr, "tracking-requirements 缺 计划就绪 对照行")
+        self.assertIn("自动挂载", tr, "tracking-requirements 缺 plan.md 自动挂载语义")
         for premature in (
             "交出去之前，若在 Git 仓库内且需求卡处于「待排计划」",
             "多半尚未落盘",
             "交 architect 写计划之前",
         ):
-            self.assertNotIn(premature, bs, f"brainstorming 不得在写计划前抢跑计划就绪: {premature}")
+            self.assertNotIn(premature, orch, f"orchestrating-plans 不得在写计划前抢跑计划就绪: {premature}")
             self.assertNotIn(premature, tr, f"tracking-requirements 不得规定写计划前抢跑计划就绪: {premature}")
         self.assertIn("产物:plan.md", orch, "orchestrating-plans 应兜底补挂未挂载的 plan.md")
 
@@ -271,8 +300,7 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
 
     # ---------- ux-designer：按需 UX 编排与架构师零耦合 ----------
 
-    def test_on_demand_ux_workflow_in_brainstorming_and_final_review(self):
-        bs = self._skill_text("brainstorming")
+    def test_on_demand_ux_workflow_in_orchestrating_and_final_review(self):
         orch = self._skill_text("orchestrating-plans")
         fr = self._ref_text("final-review")
         for token in (
@@ -285,8 +313,8 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
             "注明",
             "同级目录",
         ):
-            self.assertIn(token, bs, f"brainstorming 缺少按需 UX 契约: {token}")
-        self.assertIn("UX 设计师", orch)
+            self.assertIn(token, orch, f"orchestrating-plans 缺少按需 UX 契约: {token}")
+        self.assertIn("需求梳理师", orch)
         self.assertIn("references/role-roster.md", orch)
         for token in (
             "UX 设计师",

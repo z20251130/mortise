@@ -84,9 +84,9 @@ class ReadmeTests(unittest.TestCase):
             "点名目标仓库目录",
             "seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py",
             "如果这次更新改了负责内容表里的话",
-            "8 个岗位",
-            "八个岗位",
-            "八个角色速查",
+            "9 个岗位",
+            "九个岗位",
+            "九个角色速查",
             "除统筹官外的各专业岗位 Bot 均可直接对话独立使用",
         ):
             self.assertIn(needle, text, needle)
@@ -97,6 +97,7 @@ class ReadmeTests(unittest.TestCase):
             "落座", "SOUL.md", "before-mortise",
             "版本库红线一句话", "--port 28080",
             "7 个岗位", "七个角色", "七个岗位",
+            "8 个岗位", "八个岗位", "八个角色速查",
         ):
             self.assertNotIn(gone, text)
 
@@ -112,9 +113,9 @@ class ReadmeTests(unittest.TestCase):
             "LEGACY_WORDS",
             "run-all.sh",
             "不修改本仓以外的任何文件",
-            "README 里有 8 句现成的话",
-            "除统筹官外的 7 个岗位包",
-            "8 个 Orca 岗位包",
+            "README 里有 9 句现成的话",
+            "除统筹官外的 8 个岗位包",
+            "9 个 Orca 岗位包",
         ):
             self.assertIn(needle, text, needle)
         for gone in (
@@ -133,6 +134,9 @@ class ReadmeTests(unittest.TestCase):
             "README 里有 7 句",
             "除统筹官外的 6 个岗位包",
             "7 个 Orca 岗位包",
+            "README 里有 8 句",
+            "除统筹官外的 7 个岗位包",
+            "8 个 Orca 岗位包",
         ):
             self.assertNotIn(gone, text, gone)
 

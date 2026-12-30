@@ -4,6 +4,7 @@ import re
 
 ROLE_IDS = (
     "coordinator",
+    "analyst",
     "architect",
     "developer",
     "debugger",

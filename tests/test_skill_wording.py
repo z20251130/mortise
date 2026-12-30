@@ -75,11 +75,13 @@ class SkillWordingTests(unittest.TestCase):
         self.assertNotIn("…/scripts/", ops)
         self.assertIn(
             "<tracking-requirements 技能目录>/scripts/requirement-track",
-            (SRC_ROOT / "skills/brainstorming/SKILL.md").read_text(encoding="utf-8"),
-        )
-        self.assertIn(
-            "<tracking-requirements 技能目录>/scripts/requirement-track",
             (SRC_ROOT / "skills/finishing-a-development-branch/SKILL.md").read_text(encoding="utf-8"),
+        )
+        # brainstorming 已迁出为 analyst 包的 clarifying-requirements：不再点名
+        # 统筹官侧记账技能（R6），改为校验它指向 architect 的盲审规程。
+        self.assertIn(
+            "reviewing-specs",
+            (SRC_ROOT / "skills/clarifying-requirements/SKILL.md").read_text(encoding="utf-8"),
         )
         refs = SRC_ROOT / "skills/orchestrating-plans/references"
         self.assertIn(

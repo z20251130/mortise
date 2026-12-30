@@ -29,6 +29,7 @@ _spec.loader.exec_module(build)
 
 ROLE_ZH_NAMES = {
     "coordinator": "统筹官",
+    "analyst": "需求梳理师",
     "architect": "架构师",
     "developer": "开发工程师",
     "debugger": "排障师",
@@ -47,12 +48,19 @@ EXPECTED_SKILLS = {
         {
             "using-mortise",
             "verification-before-completion",
-            "brainstorming",
             "tracking-requirements",
             "tracking-issues",
             "orchestrating-plans",
             "finishing-a-development-branch",
             "viewing-ledger-board",
+        }
+    ),
+    "analyst": frozenset(
+        {
+            "using-mortise",
+            "verification-before-completion",
+            "clarifying-requirements",
+            "analyzing-requirements",
         }
     ),
     "architect": frozenset(
@@ -97,7 +105,7 @@ EXPECTED_SKILLS = {
 
 # Six purification redlines (spec section 7.6, verbatim words).
 # The first five sweep every text file under mortise/src/ and mortise/seats/;
-# the sixth (upstream-identity branch words) applies ONLY to the seven
+# the sixth (upstream-identity branch words) applies ONLY to the eight
 # non-coordinator seat packages — the coordinator seat and the
 # coordinator-only src skills legitimately carry those words.
 REDLINE_GROUPS = (
@@ -149,7 +157,7 @@ REDLINE_GROUPS = (
         None,
     ),
     (
-        "R6 零上行身份条件分支（仅非 coordinator 的 7 个岗位包）",
+        "R6 零上行身份条件分支（仅非 coordinator 的 8 个岗位包）",
         (
             "coordinator",
             "协调者",
@@ -353,8 +361,8 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         names = sorted(p.name for p in (MORTISE_ROOT / "src/harness").iterdir())
         self.assertEqual(names, ["using-mortise.md.tmpl"])
 
-    def test_coordinator_roster_lists_exactly_seven_specialist_roles(self):
-        """The rendered roster lists exactly the seven specialist roles and
+    def test_coordinator_roster_lists_exactly_eight_specialist_roles(self):
+        """The rendered roster lists exactly the eight specialist roles and
         never the roster owner itself."""
         roster = (
             MORTISE_ROOT
@@ -372,6 +380,8 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
         self.assertEqual(headings, [ROLE_ZH_NAMES[r] for r in ROLE_IDS if r != "coordinator"])
         self.assertIn("- Bot 名：架构师（派活时按这个名字找）", text)
+        self.assertIn("## 需求梳理师", text)
+        self.assertIn("- Bot 名：需求梳理师（派活时按这个名字找）", text)
         self.assertIn("## UX 设计师", text)
         self.assertIn("- Bot 名：UX 设计师（派活时按这个名字找）", text)
         self.assertNotIn("统筹官", text)

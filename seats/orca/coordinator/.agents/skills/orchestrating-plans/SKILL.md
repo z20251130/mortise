@@ -30,10 +30,10 @@ digraph when_to_use {
     "Coordinator driving this session?" [shape=diamond];
     "orchestrating-plans" [shape=box];
     "Single executor: plan chapters in order (executing-tasks)" [shape=box];
-    "Brainstorm first" [shape=box];
+    "需求梳理先行（建档→梳理→spec 定稿）" [shape=box];
 
     "Have implementation plan?" -> "Tasks mostly independent?" [label="yes"];
-    "Have implementation plan?" -> "Brainstorm first" [label="no"];
+    "Have implementation plan?" -> "需求梳理先行（建档→梳理→spec 定稿）" [label="no"];
     "Tasks mostly independent?" -> "Coordinator driving this session?" [label="yes"];
     "Tasks mostly independent?" -> "Single executor: plan chapters in order (executing-tasks)" [label="no - tightly coupled"];
     "Coordinator driving this session?" -> "orchestrating-plans" [label="yes"];
@@ -100,7 +100,9 @@ digraph process {
 
 通读一遍计划，记下它的背景与 Global Constraints，并为每个任务建一个待办。计划点名了 Spec 就把规格也读了：规格是计划据以论证的权威，计划内部的冲突以它为准。够不着规格的计划要在台账里注明这一点——没有规格支撑的裁定只是暂定的。
 
-**读取 `references/role-roster.md`**（构建器按 `src/roles.json` 自动生成）：它列出当前注册的每个角色、职责与红线——实现找 developer、排障找 debugger、技能文档找 skill-writer、规格盲审找 architect、审查找 reviewer、终审找 auditor、界面与交互规格及纯只读 UX 走查找 UX 设计师。委派时按职责选角色，以 roster 为当前可用角色的权威清单，不假设清单之外的角色在场。
+**读取 `references/role-roster.md`**（构建器按 `src/roles.json` 自动生成）：它列出当前注册的每个角色、职责与红线——实现找 developer、排障找 debugger、技能文档找 skill-writer、需求梳理与 spec 盲审往返找需求梳理师、规格盲审找 architect、审查找 reviewer、终审找 auditor、界面与交互规格及纯只读 UX 走查找 UX 设计师。委派时按职责选角色，以 roster 为当前可用角色的权威清单，不假设清单之外的角色在场。
+
+**按需 UX 规格环节**（界面类需求才做，先于下段的记账联动）：计划涉及用户可见图形界面（Web/移动/桌面页面、交互组件、可视化看板）或复杂交互式界面（多步 CLI/TUI 流程）时触发；纯后端 API、批处理脚本、内部重构、纯配置或纯文档需求自动跳过；人类明确要求跳过时同样跳过，并在 `spec.md` 注明。需求梳理师回执定稿、卡片处「待排计划」后，先委派 `UX 设计师`（传入业务目标与目标仓库路径），指定规格落于 `<需求夹>/ux-spec.md`、静态原型落于 `<需求夹>/assets/`（非 Git 仓库跳过建档时落于 `spec.md` 同级目录）；把 `ux-spec.md`（及静态原型）带回人类确认，有修改发回 `UX 设计师` 原地修订；确认后在 Git 仓库内执行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:ux-spec.md`（有静态原型则执行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:assets/<文件名>`），并确认 `spec.md` 显式引用 `ux-spec.md` 而不重复誊抄，随后把 `spec.md` 与 `ux-spec.md` 一并交给 `architect` 写实施计划。
 
 把 Task 1 交给执行角色之前，先读 [references/preflight.md](references/preflight.md) 并执行它描述的冲突扫描。扫描的表格和裁定都进台账。然后联动记账：需求夹仍处「待排计划」态时，先按绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 计划就绪`（夹根已有 plan.md 就顺手自动挂载）；若需求夹已处「待开发」但夹根的 `plan.md` 尚未挂入卡片产物段，先补跑一次 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:plan.md`；再运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 进开发`。用户自带的存量计划（无需求夹、无卡片）不记账，台账记一行说明即可，不视作失败。
 

@@ -46,10 +46,10 @@ def make_fixture_root(basedir: Path) -> Path:
 
 
 class BuildAndHarnessTests(unittest.TestCase):
-    def test_real_roles_json_declares_eight_valid_roles(self):
+    def test_real_roles_json_declares_nine_valid_roles(self):
         roles = build.load_config(MORTISE_ROOT)
         build.validate_config(roles, MORTISE_ROOT, require_skills=False)
-        self.assertEqual(len(roles), 8)
+        self.assertEqual(len(roles), 9)
         self.assertEqual([r["id"] for r in roles], list(ROLE_IDS))
         for role in roles:
             self.assertEqual(set(role), set(build.ROLE_FIELDS), role["id"])
@@ -242,9 +242,9 @@ class BuildAndHarnessTests(unittest.TestCase):
                 build.validate_config(roles[:2] + [bad], root, require_skills=True)
             self.assertIn("no-such-skill", str(ctx.exception))
 
-            skill_md = root / "src/skills/brainstorming/SKILL.md"
+            skill_md = root / "src/skills/clarifying-requirements/SKILL.md"
             skill_md.write_text(
-                "---\nname: brainstorming\ndescription: 帮你做头脑风暴\n---\n", encoding="utf-8"
+                "---\nname: clarifying-requirements\ndescription: 帮你澄清需求\n---\n", encoding="utf-8"
             )
             with self.assertRaises(ValueError) as ctx:
                 build.validate_config(roles, root, require_skills=True)
