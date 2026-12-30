@@ -328,7 +328,7 @@ def _next_step(ctx: InstallContext, role: dict) -> str:
             f"在 Orca 里点该卡片上的 Create bot 建 Bot，再到 设置→技能→关联项目 关联 {role['path']}"
         )
     if status == STATUS_STALE_CHARTER:
-        return f"Bot 已建但章程过期：在 Bot 设置里把负责内容改为：{role['purpose']}"
+        return f"章程是旧版：到该 Bot 设置里把第一段改成「{role['purpose']}」，或直接对它说这句话"
     if status == STATUS_CHARTER_UNVERIFIABLE:
         return "已建但未读到章程（specialty 为空），暂无法核对"
     if status == STATUS_PENDING:
@@ -345,11 +345,14 @@ def _install_command(ctx: InstallContext) -> str:
 
 def _version_line(ctx: InstallContext) -> str:
     version = ctx.version
-    # 计划钉面：git 三条只读命令任一失败 → 整行「非 git 检出，版本未知」。
-    if version["commit"] and version["branch"] and version["dirty"] is not None:
-        dirty_txt = "有未提交改动" if version["dirty"] else "干净"
-        return f"版本：{version['commit']}（分支 {version['branch']}，工作区{dirty_txt}）"
-    return "版本：非 git 检出，版本未知"
+    # 裁定链：commit 取不到（git 不可用/非仓库）→ 整行「非 git 检出，版本未知」；
+    # branch --show-current 空串（detached HEAD）→ 分支渲染「未知」，不落版本未知；
+    # 仅 status --porcelain 失败 → 仍按第 1 轮裁定整行版本未知，不得显示「干净」。
+    if not version["commit"] or version["dirty"] is None:
+        return "版本：非 git 检出，版本未知"
+    branch_txt = version["branch"] or "未知"
+    dirty_txt = "有未提交改动" if version["dirty"] else "干净"
+    return f"版本：{version['commit']}（分支 {branch_txt}，工作区{dirty_txt}）"
 
 
 def summarize(ctx: InstallContext) -> None:

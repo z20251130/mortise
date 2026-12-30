@@ -187,6 +187,22 @@ if tail == ["branch", "--show-current"]:
 sys.exit(1)
 '''
 
+GIT_STUB_DETACHED = '''#!/usr/bin/env python3
+"""测试桩 git（detached HEAD）：branch --show-current 成功返回空串。"""
+import sys
+
+args = sys.argv[1:]
+tail = args[2:] if len(args) >= 2 and args[0] == "-C" else args
+if tail == ["rev-parse", "--short", "HEAD"]:
+    print("abc1234")
+    sys.exit(0)
+if tail == ["branch", "--show-current"]:
+    sys.exit(0)
+if tail == ["status", "--porcelain"]:
+    sys.exit(0)
+sys.exit(1)
+'''
+
 GIT_STUB_FAIL = "#!/usr/bin/env python3\nimport sys\nsys.exit(128)\n"
 
 
@@ -275,13 +291,19 @@ class InstallTestCase(unittest.TestCase):
         env.pop("ORCA_AGENT_SESSION_ID", None)
         if in_chat:
             env["ORCA_AGENT_SESSION_ID"] = "stub-session"
-        if git in ("ok", "fail", "partial"):
-            gdir = self.td / ("git-ok" if git == "ok" else "git-fail" if git == "fail" else "git-partial")
+        if git in ("ok", "fail", "partial", "detached"):
+            gdir = self.td / {
+                "ok": "git-ok",
+                "fail": "git-fail",
+                "partial": "git-partial",
+                "detached": "git-detached",
+            }[git]
             gdir.mkdir(exist_ok=True)
             stub_text = {
                 "ok": GIT_STUB_OK,
                 "fail": GIT_STUB_FAIL,
                 "partial": GIT_STUB_PARTIAL,
+                "detached": GIT_STUB_DETACHED,
             }[git]
             git_exe = gdir / "git"
             git_exe.write_text(stub_text, encoding="utf-8")
@@ -553,7 +575,10 @@ class InstallerScenarioTests(InstallTestCase):
         self.assertEqual(self.bot_create_calls(), [])
         self.assertIn("已建·章程过期", proc.stdout)
         self.assertIn("已建·章程无法核对", proc.stdout)
-        self.assertIn(ROLE_PURPOSES["coordinator"], proc.stdout)
+        self.assertIn(
+            f"章程是旧版：到该 Bot 设置里把第一段改成「{ROLE_PURPOSES['coordinator']}」，或直接对它说这句话",
+            proc.stdout,
+        )
         proc_json = self.run_install(["--json"], in_chat=True)
         self.assertEqual(proc_json.returncode, 0)
         doc = self.json_out(proc_json)
@@ -624,6 +649,21 @@ class InstallerScenarioTests(InstallTestCase):
         self.assertIn("清单缺失或损坏，请重跑构建", proc.stderr)
         self.assertIn("去掉 --dry-run", proc.stderr)
         self.assertIn("先跑构建", proc.stderr)
+
+    # 补充：detached HEAD（branch --show-current 空串）→ 版本行含 commit、分支显示「未知」、
+    # JSON branch=null，不得整行落「非 git 检出」（交付后裁定）
+    def test_version_detached_head_shows_commit_with_unknown_branch(self):
+        root = self.make_fixture()
+        self.make_stub(repos=repo_paths(root), bots=bots_fixture())
+        proc = self.run_install([], in_chat=True, git="detached")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("abc1234", proc.stdout)
+        self.assertIn("分支 未知", proc.stdout)
+        self.assertNotIn("非 git 检出", proc.stdout)
+        doc = self.json_out(self.run_install(["--json"], in_chat=True, git="detached"))
+        self.assertEqual(doc["version"]["commit"], "abc1234")
+        self.assertIsNone(doc["version"]["branch"])
+        self.assertFalse(doc["version"]["dirty"])
 
     # 补充：--dry-run 纯终端且有未建岗位 → 退出 0（统筹官裁定：Interfaces 专条），
     # 但待出卡提示照常打印。
