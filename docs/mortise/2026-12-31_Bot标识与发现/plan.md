@@ -185,14 +185,14 @@ Expected: 全部 PASS
 **Interfaces:**
 - Consumes: `build.BOT_NAME_PREFIX`（测试经 importlib 取常量拼装期望值，验收 4 的「与 manifest 一致」）。
 
-- [ ] **Step 1: 写失败测试**——速查表行断言「Bot 名称」列 == `BOT_NAME_PREFIX + zhName`；新增新节 needle（Orca 界面改名、什么都不丢、须与速查表完全一致、间隔号 U+00B7、首尾不带空格、拼不一致会提示、界面改不了名也不影响使用）；手动安装第 3 步锚点更新；既有 `--chat`/`Home Chat` 计数与 gone 清单断言原样保留。
-- [ ] **Step 2: 跑一遍确认失败**
+- [x] **Step 1: 写失败测试**——速查表行断言「Bot 名称」列 == `BOT_NAME_PREFIX + zhName`；新增新节 needle（Orca 界面改名、什么都不丢、须与速查表完全一致、间隔号 U+00B7、首尾不带空格、拼不一致会提示、界面改不了名也不影响使用）；手动安装第 3 步锚点更新；既有 `--chat`/`Home Chat` 计数与 gone 清单断言原样保留。
+- [x] **Step 2: 跑一遍确认失败**
 
 Run: `python3 -m unittest tests.test_readme -v`
 Expected: 新断言 FAIL
 
-- [ ] **Step 3: 实现**——速查表「Bot 名称」列带前缀；手动安装第 3 步改填速查表 Bot 名称（含间隔号）；新增「旧版已装怎么改名」一节（要点如 Step 1 needle；正文岗位中文名指代不动）。
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 3: 实现**——速查表「Bot 名称」列带前缀；手动安装第 3 步改填速查表 Bot 名称（含间隔号）；新增「旧版已装怎么改名」一节（要点如 Step 1 needle；正文岗位中文名指代不动）。
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 -m unittest tests.test_readme -v`
 Expected: 全部 PASS

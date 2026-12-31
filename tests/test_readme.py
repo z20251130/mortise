@@ -8,6 +8,7 @@ wording; AGENTS.md must describe the seat product and the seven content
 redlines without listing forbidden literal tokens.
 """
 
+import importlib.util
 import json
 import sys
 import unittest
@@ -19,6 +20,15 @@ from _shared import ROLE_IDS
 from test_isolation_and_harnesses import iter_text_files
 
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
+
+# Task 1 已落接口：前缀真源是 build.py 的 BOT_NAME_PREFIX；速查表「Bot 名称」列
+# 的期望值用它拼装（验收 4 的「与 manifest 一致」——manifest name 同源拼装）。
+_build_spec = importlib.util.spec_from_file_location(
+    "mortise_build_for_readme", MORTISE_ROOT / "scripts" / "build.py"
+)
+BUILD_MODULE = importlib.util.module_from_spec(_build_spec)
+_build_spec.loader.exec_module(BUILD_MODULE)
+BOT_NAME_PREFIX = BUILD_MODULE.BOT_NAME_PREFIX
 
 
 def _charters() -> dict[str, str]:
@@ -56,7 +66,7 @@ class ReadmeTests(unittest.TestCase):
         for role, d_row, p_row in zip(roles, duty_rows, purpose_rows):
             self.assertEqual(
                 d_row,
-                f"| {role['zhName']} | {role['zhName']} | {role['description']} |",
+                f"| {role['zhName']} | {BOT_NAME_PREFIX + role['zhName']} | {role['description']} |",
                 role["id"],
             )
             self.assertEqual(
@@ -81,6 +91,7 @@ class ReadmeTests(unittest.TestCase):
             "git clone https://github.com/z20251130/mortise.git",
             "一行都不要省",
             "对每张标「本次出卡」的卡片点 Create bot",
+            "名称填速查表里的 Bot 名称",
             "orca repo add --path ~/mortise/seats/orca/<岗位id> --kind folder",
             "关联项目",
             "只关联自己岗位的项目",
@@ -109,6 +120,21 @@ class ReadmeTests(unittest.TestCase):
             "8 个岗位", "八个岗位", "八个角色速查",
         ):
             self.assertNotIn(gone, text)
+
+    def test_readme_has_legacy_rename_guide_section(self):
+        """「旧版已装怎么改名」一节：界面改名、什么都不丢、名字须与速查表一致。"""
+        text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("## 旧版已装怎么改名", text)
+        for needle in (
+            "Orca 界面改名",
+            "什么都不丢",
+            "完全一致",
+            "U+00B7",
+            "首尾不带空格",
+            "拼不一致会提示",
+            "改不了名也不影响使用",
+        ):
+            self.assertIn(needle, text, needle)
 
     def test_agents_md_describes_the_seat_product(self):
         text = (MORTISE_ROOT / "AGENTS.md").read_text(encoding="utf-8")
