@@ -553,6 +553,24 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             ).read_text(encoding="utf-8")
             self.assertIn("写进最终消息", charter, rid)
 
+    def test_coordinator_charter_alone_carries_decision_request_discipline(self):
+        """统筹官章程（且仅统筹官）含「回件转决定请求」纪律句；探针短语不落其他产物（需求 20261231203726 验收 3）。"""
+        keyword = "只有业主答得了的问题"
+        for rid in ROLE_IDS:
+            charter = (
+                MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
+            ).read_text(encoding="utf-8")
+            if rid == "coordinator":
+                self.assertIn(keyword, charter, rid)
+            else:
+                self.assertNotIn(keyword, charter, rid)
+        for stray in (
+            MORTISE_ROOT / "seats/orca/manifest.json",
+            MORTISE_ROOT / "README.md",
+            MORTISE_ROOT / "seats/orca/coordinator/.agents/skills/orchestrating-plans/references/role-roster.md",
+        ):
+            self.assertNotIn(keyword, stray.read_text(encoding="utf-8"), stray.name)
+
 
 if __name__ == "__main__":
     unittest.main()
