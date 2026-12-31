@@ -1,4 +1,4 @@
-- 水位：BUG-017
+- 水位：BUG-018
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -175,3 +175,24 @@
 - 修法：下批改 docstring 为 StopIteration，或 :59 显式 try/except 转 AssertionError（取前者更简）
 - 核验：审计官终审探针实测异常类型＋:57 docstring 与 :59 next 逐字比对；报告 msg_533f86cc727b
 - 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-018 Orca 托管 worktree 继承 umask 002，build.py --check 报权限漂移拦住提交
+
+- 定级：重要
+- 定级依据：波及所有 Orca 建 worktree 里的首次提交（业主已定 worktree 为默认做法）× AGENTS.md:19 要求提交前 --check 零漂移而被拦 × 有一次性绕法（跑一次 build 再 chmod 755 seats）；每个新 worktree 必撞故重要非次要，无数据损失故非严重
+- 类型：缺陷、卫生
+- 端：运维
+- 位置：
+  - scripts/build.py:54-55
+  - scripts/build.py:483-492
+  - scripts/build.py:542-555
+  - AGENTS.md:19
+- 现象与机制：
+  1. 需求 20270101001347 选「新开 worktree」，Orca 以 umask 002 建出 worktree，git checkout 写出的 seats/** 文件为 664、目录为 775（git 不跟踪 group/other 写位）
+  2. 在 worktree 里按 AGENTS.md:19 提交前跑 python3 scripts/build.py --check，脚本以 PRODUCT_FILE_MODE/PRODUCT_DIR_MODE（644/755）比对实际权限，报 156 处「文件权限/目录权限」漂移，check 失败退出 1
+  3. 内容零差异（主仓 --check 通过），提交被拦；统筹官跑一次 python3 scripts/build.py 后剩 1 处（seats/ 顶层目录仍 775——build 只 chmod seats/orca 不 chmod seats/），再 chmod 755 seats 后通过；全程 git status 干净
+  4. 该 worktree（/home/z/orca/workspaces/mortise/2027-01-01_精简harness派活节与危险信号表）已手工修好，不影响本期；其它新 worktree 会复现
+- 影响面：所有 Orca 托管 worktree 的提交前检查；主仓（seats 由 build.py 写出、权限显式定值）不受影响；build.py 的测试只覆盖写出路径，不覆盖 checkout 路径的权限
+- 修法：三选一：① --check 只比内容与可执行位，不比 git 不跟踪的 group/other 写位；② build.py 对 seats/ 顶层目录也 chmod（补 :492 的缺口）并在文档写明「新 worktree 先跑一次 build」；③ Orca worktree 建后钩子跑一次 build。归工作区支持线裁。
+- 核验：scripts/build.py:54-55 常量 0o755/0o644；:483-492 build 写出时显式 chmod（只到 seats_root=seats/orca）；:542-545 --check 对每个文件比 S_IMODE；:552-555 对 seats/ 顶层目录比 S_IMODE；AGENTS.md:19 提交前 --check 零漂移。实测 2027-01-01：主仓 --check 通过；Orca worktree --check 156 处权限漂移（79 目录 + 77 文件，无内容差异）；build 后剩 seats/ 一处；chmod 755 seats 后通过
+- 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
