@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the Mortise plan-orchestration scripts: plan-repo, plan-workspace,
-# task-brief, task-tick, review-package.
+# task-brief, task-tick, review-package, worktree-open.
 #
 # Each scenario runs against its own temporary Git repository (mktemp -d,
 # removed on exit) and pins exit codes and edge behavior from the spec,
@@ -74,11 +74,24 @@ line_of() { # REGEX  -> first matching line of OUT
     printf '%s\n' "$OUT" | sed -n "s/$1/\\1/p" | head -n 1
 }
 
+field_of() { # KEY -> value of the first KEY<TAB>value line in OUT
+    printf '%s\n' "$OUT" | awk -F '\t' -v k="$1" '$1 == k { print $2; exit }'
+}
+
+# Fresh one-commit repository for a worktree-open scenario group.
+mk_wtrepo() {
+    mkdir -p "$1"
+    git init -q -b main "$1"
+    printf 'base\n' > "$1/base.txt"
+    git -C "$1" add -A
+    git -C "$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm init
+}
+
 main() {
     echo "=== Mortise orchestration scripts ==="
 
     # RED guard: every script must exist.
-    for s in plan-repo plan-workspace task-brief task-tick review-package; do
+    for s in plan-repo plan-workspace task-brief task-tick review-package worktree-open; do
         if [ -f "$SCRIPTS/$s" ]; then
             pass "script exists: $s"
         else
@@ -806,6 +819,247 @@ PLAN
         pass "noexec: task-tick flips its checkbox"
     else
         fail "noexec: task-tick flips its checkbox" "exit: $RC"
+    fi
+
+    # ------------------------------------------------------------------
+    # Scenario 6: worktree-open — create/attach/collision-suffix/dry-run.
+    # Each group gets its own temporary repository so the default location
+    # (<parent of the main tree>/<repo-name>-worktrees/<folder>) stays
+    # inside TEST_ROOT and cleanup removes everything.
+    # ------------------------------------------------------------------
+
+    # ① dry-run resolves and prints the contract without creating anything.
+    WTA="$TEST_ROOT/wta/repo"
+    mk_wtrepo "$WTA"
+    WTA_WTROOT="$(dirname "$(physical_path "$WTA")")/repo-worktrees"
+    WTA_BASE=$(git -C "$WTA" rev-parse HEAD)
+
+    run "$WTA" "$SCRIPTS/worktree-open" 2026-12-31_demo --dry-run
+    exp="$(printf 'worktree\t%s\nbranch\treq/2026-12-31_demo\nbase\t%s\ndry-run\t1' \
+        "$WTA_WTROOT/2026-12-31_demo" "$WTA_BASE")"
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "$exp" ] && [ ! -e "$WTA_WTROOT" ]; then
+        pass "worktree-open --dry-run prints worktree/branch/base/dry-run and creates nothing"
+    else
+        fail "worktree-open --dry-run prints worktree/branch/base/dry-run and creates nothing" "exit: $RC, out: $OUT"
+    fi
+
+    # ② without --dry-run the worktree really lands at the default location.
+    run "$WTA" "$SCRIPTS/worktree-open" 2026-12-31_demo
+    exp="$(printf 'worktree\t%s\nbranch\treq/2026-12-31_demo\nbase\t%s' \
+        "$WTA_WTROOT/2026-12-31_demo" "$WTA_BASE")"
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "$exp" ] \
+        && [ -d "$WTA_WTROOT/2026-12-31_demo" ] \
+        && git -C "$WTA" worktree list | grep -q "repo-worktrees/2026-12-31_demo" \
+        && git -C "$WTA" show-ref --verify -q refs/heads/req/2026-12-31_demo \
+        && [ "$(git -C "$WTA_WTROOT/2026-12-31_demo" rev-parse HEAD)" = "$WTA_BASE" ]; then
+        pass "worktree-open creates <parent>/<repo>-worktrees/<folder> on req/<folder> at BASE"
+    else
+        fail "worktree-open creates <parent>/<repo>-worktrees/<folder> on req/<folder> at BASE" "exit: $RC, out: $OUT"
+    fi
+
+    # ③ collision suffixes (independent repo): a taken default branch or a
+    # taken default directory pushes both defaults to -2, then -3; the old
+    # branch and the old directory stay untouched.
+    WTB="$TEST_ROOT/wtb/repo"
+    mk_wtrepo "$WTB"
+    WTB_WTROOT="$(dirname "$(physical_path "$WTB")")/repo-worktrees"
+    WTB_BASE=$(git -C "$WTB" rev-parse HEAD)
+    git -C "$WTB" branch req/2026-12-31_demo
+    run "$WTB" "$SCRIPTS/worktree-open" 2026-12-31_demo
+    if [ "$RC" -eq 0 ] && [ -d "$WTB_WTROOT/2026-12-31_demo-2" ] \
+        && [ "$(field_of branch)" = "req/2026-12-31_demo-2" ] \
+        && git -C "$WTB" show-ref --verify -q refs/heads/req/2026-12-31_demo \
+        && [ "$(git -C "$WTB" rev-parse refs/heads/req/2026-12-31_demo)" = "$WTB_BASE" ] \
+        && [ ! -e "$WTB_WTROOT/2026-12-31_demo" ]; then
+        pass "taken default branch suffixes both defaults to -2, old branch untouched"
+    else
+        fail "taken default branch suffixes both defaults to -2, old branch untouched" "exit: $RC, out: $OUT"
+    fi
+
+    mkdir -p "$WTB_WTROOT/2026-12-31_demo"
+    run "$WTB" "$SCRIPTS/worktree-open" 2026-12-31_demo
+    if [ "$RC" -eq 0 ] && [ -d "$WTB_WTROOT/2026-12-31_demo-3" ] \
+        && [ "$(field_of branch)" = "req/2026-12-31_demo-3" ] \
+        && [ ! -e "$WTB_WTROOT/2026-12-31_demo/.git" ]; then
+        pass "taken default directory also suffixes (-3); the plain directory stays untouched"
+    else
+        fail "taken default directory also suffixes (-3); the plain directory stays untouched" "exit: $RC, out: $OUT"
+    fi
+
+    # ④ explicit --path/--branch attach exactly to an existing branch and
+    # print ahead/behind (rev-list --left-right --count base...branch:
+    # first column -> behind, second -> ahead).
+    WTC="$TEST_ROOT/wtc/repo"
+    mk_wtrepo "$WTC"
+    WTC_BASE=$(git -C "$WTC" rev-parse HEAD)
+    git -C "$WTC" branch req/2026-12-31_attach
+    WTC_TIP=$(git -C "$WTC" commit-tree 'HEAD^{tree}' -p "$WTC_BASE" -m on-branch)
+    git -C "$WTC" update-ref refs/heads/req/2026-12-31_attach "$WTC_TIP"
+    WTC_WT="$TEST_ROOT/wtc/explicit-wt"
+    run "$WTC" "$SCRIPTS/worktree-open" 2026-12-31_attach \
+        --path "$WTC_WT" --branch req/2026-12-31_attach
+    if [ "$RC" -eq 0 ] && [ -d "$WTC_WT" ] \
+        && [ "$(field_of worktree)" = "$(physical_path "$WTC_WT")" ] \
+        && [ "$(field_of branch)" = "req/2026-12-31_attach" ] \
+        && [ "$(field_of base)" = "$WTC_BASE" ] \
+        && [ "$(field_of ahead)" = "1" ] && [ "$(field_of behind)" = "0" ] \
+        && [ "$(git -C "$WTC_WT" rev-parse HEAD)" = "$WTC_TIP" ]; then
+        pass "explicit --path/--branch attaches the existing branch and prints ahead=1 behind=0"
+    else
+        fail "explicit --path/--branch attaches the existing branch and prints ahead=1 behind=0" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑤ explicit path inside the repository, or naming the main working
+    # tree itself, cannot form a valid request (exit 2; nothing created).
+    WTD="$TEST_ROOT/wtd/repo"
+    mk_wtrepo "$WTD"
+    run "$WTD" "$SCRIPTS/worktree-open" 2026-12-31_demo --path "$WTD/sub/inner"
+    if [ "$RC" -eq 2 ] && [ ! -e "$WTD/sub" ]; then
+        pass "--path inside the repository exits 2 and creates nothing"
+    else
+        fail "--path inside the repository exits 2 and creates nothing" "exit: $RC, out: $OUT"
+    fi
+
+    run "$WTD" "$SCRIPTS/worktree-open" 2026-12-31_demo --path "$WTD"
+    if [ "$RC" -eq 2 ] && printf '%s' "$OUT" | grep -q '等同选 1'; then
+        pass "--path naming the main working tree exits 2 with the 等同选 1 hint"
+    else
+        fail "--path naming the main working tree exits 2 with the 等同选 1 hint" "exit: $RC, out: $OUT"
+    fi
+
+    # Regression (fix round 1/5): a symlinked invocation path must not
+    # bypass the inside-repository guard. cd through a symlink to the repo,
+    # then ask for a missing subdirectory spelled via that link: the raw
+    # logical path must never reach the guard's string comparison.
+    WTL_REAL="$TEST_ROOT/wtl/real-repo"
+    mk_wtrepo "$WTL_REAL"
+    ln -s "$WTL_REAL" "$TEST_ROOT/wtl/link"
+    run "$TEST_ROOT/wtl/link" "$SCRIPTS/worktree-open" 2026-12-31_demo --path sub/inner
+    if [ "$RC" -eq 2 ] && [ ! -e "$WTL_REAL/sub" ]; then
+        pass "symlinked invocation path cannot bypass the inside-repository --path guard"
+    else
+        fail "symlinked invocation path cannot bypass the inside-repository --path guard" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑥ existing explicit path that is not a worktree of this repository
+    # (plain directory, foreign repo) is a git-fact rejection (exit 3).
+    WTE="$TEST_ROOT/wte/repo"
+    mk_wtrepo "$WTE"
+    mkdir -p "$TEST_ROOT/wte/plain"
+    printf 'keep\n' > "$TEST_ROOT/wte/plain/marker.txt"
+    run "$WTE" "$SCRIPTS/worktree-open" 2026-12-31_demo --path "$TEST_ROOT/wte/plain"
+    if [ "$RC" -eq 3 ] && [ "$(cat "$TEST_ROOT/wte/plain/marker.txt")" = "keep" ] \
+        && [ ! -e "$TEST_ROOT/wte/plain/.git" ]; then
+        pass "existing plain directory as --path exits 3 and stays untouched"
+    else
+        fail "existing plain directory as --path exits 3 and stays untouched" "exit: $RC, out: $OUT"
+    fi
+
+    WTE_OTHER="$TEST_ROOT/wte/other"
+    mk_wtrepo "$WTE_OTHER"
+    WTE_OTHER_HEAD=$(git -C "$WTE_OTHER" rev-parse HEAD)
+    run "$WTE" "$SCRIPTS/worktree-open" 2026-12-31_demo --path "$WTE_OTHER"
+    if [ "$RC" -eq 3 ] && [ "$(git -C "$WTE_OTHER" rev-parse HEAD)" = "$WTE_OTHER_HEAD" ]; then
+        pass "existing foreign repository as --path exits 3 and stays untouched"
+    else
+        fail "existing foreign repository as --path exits 3 and stays untouched" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑦ reuse must agree with an explicit --branch; reuse without --branch
+    # re-attaches and reports the checked-out branch with ahead/behind.
+    WTF="$TEST_ROOT/wtf/repo"
+    mk_wtrepo "$WTF"
+    run "$WTF" "$SCRIPTS/worktree-open" 2026-12-31_demo
+    WTF_WT="$TEST_ROOT/wtf/repo-worktrees/2026-12-31_demo"
+    WTF_BASE=$(git -C "$WTF" rev-parse HEAD)
+    n_wt_before=$(git -C "$WTF" worktree list | wc -l)
+
+    run "$WTF" "$SCRIPTS/worktree-open" 2026-12-31_demo --path "$WTF_WT" --branch req/other
+    if [ "$RC" -eq 3 ] \
+        && [ "$(git -C "$WTF_WT" rev-parse HEAD)" = "$WTF_BASE" ] \
+        && [ "$(git -C "$WTF" worktree list | wc -l)" = "$n_wt_before" ]; then
+        pass "reuse with a conflicting --branch exits 3 and leaves the worktree untouched"
+    else
+        fail "reuse with a conflicting --branch exits 3 and leaves the worktree untouched" "exit: $RC, out: $OUT"
+    fi
+
+    run "$WTF" "$SCRIPTS/worktree-open" 2026-12-31_demo --path "$WTF_WT"
+    if [ "$RC" -eq 0 ] \
+        && [ "$(field_of worktree)" = "$(physical_path "$WTF_WT")" ] \
+        && [ "$(field_of branch)" = "req/2026-12-31_demo" ] \
+        && [ "$(field_of ahead)" = "0" ] && [ "$(field_of behind)" = "0" ] \
+        && [ "$(git -C "$WTF" worktree list | wc -l)" = "$n_wt_before" ]; then
+        pass "reuse without --branch reports the checked-out branch with ahead/behind 0/0"
+    else
+        fail "reuse without --branch reports the checked-out branch with ahead/behind 0/0" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑧ malformed requests exit 2 before touching anything.
+    WTG="$TEST_ROOT/wtg/repo"
+    mk_wtrepo "$WTG"
+    WTG_WTROOT="$TEST_ROOT/wtg/repo-worktrees"
+
+    run "$WTG" "$SCRIPTS/worktree-open" nodate
+    [ "$RC" -eq 2 ] && pass "folder name without a date segment exits 2" \
+        || fail "folder name without a date segment exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTG" "$SCRIPTS/worktree-open" "2026-12-31_a b"
+    [ "$RC" -eq 2 ] && pass "folder name with whitespace exits 2" \
+        || fail "folder name with whitespace exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTG" "$SCRIPTS/worktree-open" "2026-12-31_a/b"
+    [ "$RC" -eq 2 ] && pass "folder name with a slash exits 2" \
+        || fail "folder name with a slash exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTG" "$SCRIPTS/worktree-open" "2026-13-40_bad"
+    [ "$RC" -eq 2 ] && pass "folder name with a non-calendar date exits 2" \
+        || fail "folder name with a non-calendar date exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTG" "$SCRIPTS/worktree-open" 2026-12-31_demo --branch 'bad..name'
+    [ "$RC" -eq 2 ] && pass "invalid --branch name exits 2" \
+        || fail "invalid --branch name exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTG" "$SCRIPTS/worktree-open"
+    [ "$RC" -eq 2 ] && pass "missing folder name exits 2" \
+        || fail "missing folder name exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTG" "$SCRIPTS/worktree-open" 2026-12-31_demo --nope
+    [ "$RC" -eq 2 ] && pass "unknown option exits 2" \
+        || fail "unknown option exits 2" "exit: $RC, out: $OUT"
+
+    run "$TEST_ROOT" "$SCRIPTS/worktree-open" -C "$TEST_ROOT/no-such-dir" 2026-12-31_demo
+    [ "$RC" -eq 2 ] && pass "-C with a missing directory exits 2" \
+        || fail "-C with a missing directory exits 2" "exit: $RC, out: $OUT"
+
+    run "$TEST_ROOT/plain" "$SCRIPTS/worktree-open" 2026-12-31_demo
+    [ "$RC" -eq 2 ] && pass "run outside any git repository exits 2" \
+        || fail "run outside any git repository exits 2" "exit: $RC, out: $OUT"
+
+    # Git facts reject with exit 3 and git's raw output on stderr.
+    # LC_ALL=C pins git's message language so the raw-output assertion is
+    # deterministic across machines.
+    LC_ALL=C run "$WTG" "$SCRIPTS/worktree-open" 2026-12-31_demo --base no-such-ref
+    if [ "$RC" -eq 3 ] && [ ! -e "$WTG_WTROOT" ] \
+        && printf '%s' "$OUT" | grep -q 'fatal'; then
+        pass "unresolvable --base exits 3 with git's raw output and creates nothing"
+    else
+        fail "unresolvable --base exits 3 with git's raw output and creates nothing" "exit: $RC, out: $OUT"
+    fi
+
+    WTG_EMPTY="$TEST_ROOT/wtg/empty"
+    git init -q -b main "$WTG_EMPTY"
+    run "$WTG_EMPTY" "$SCRIPTS/worktree-open" 2026-12-31_demo
+    [ "$RC" -eq 3 ] && pass "empty repository (no commit) exits 3" \
+        || fail "empty repository (no commit) exits 3" "exit: $RC, out: $OUT"
+
+    git -C "$WTG" checkout -q -b req/2026-12-31_live
+    LC_ALL=C run "$WTG" "$SCRIPTS/worktree-open" 2026-12-31_live \
+        --path "$TEST_ROOT/wtg/elsewhere" --branch req/2026-12-31_live
+    if [ "$RC" -eq 3 ] && [ ! -e "$TEST_ROOT/wtg/elsewhere" ] \
+        && printf '%s' "$OUT" | grep -q 'fatal'; then
+        pass "branch already checked out elsewhere exits 3 with git's raw output, creates nothing"
+    else
+        fail "branch already checked out elsewhere exits 3 with git's raw output, creates nothing" "exit: $RC, out: $OUT"
     fi
 
     echo ""
