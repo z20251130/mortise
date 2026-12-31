@@ -1,4 +1,4 @@
-- 水位：BUG-015
+- 水位：BUG-017
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -138,4 +138,40 @@
 - 影响面：并存精确名+拼写变体的机器；本轮不扩范围，随下批顺手修
 - 修法：该组合下拼写条目话术改指「删到只剩一个」或并注意重名提醒
 - 核验：架构师 plan 深读报告（msg_c6dc4675491c）与 install.py:440-456 话术逻辑；同 BUG-009 机制（BUG-009 证据链 install.py:440-501、update.py:275-285）
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-016 更新器 duplicates 空 dict 条目仍渲染 None（BUG-011 兜底残余边缘）
+
+- 定级：次要
+- 定级依据：触发前提需未来写入方违约（现行安装器恒写 id/name/count 三键、update 每次当次子进程取 inst），spec 点名的缺 id/缺 count 两形态已兜住，仅全空 dict 极端残余
+- 类型：契约、卫生
+- 端：后端
+- 位置：
+  - scripts/update.py:324
+  - scripts/update.py:319-330
+- 现象与机制：
+  1. duplicates 条目 id 与 name 双缺（如空 dict {}）时，name_by_id.get(rid) 与 dup_name 两侧皆 None
+  2. 话术前缀与 NOTICE.format 双双渲染出「None」，如「None：重名：叫「None」的 Bot 有 2 个…」
+  3. 审计官内存探针实证；已钉形态（缺 id/count 有 name）与真实管道形态（齐三键）均无 None
+- 影响面：无现行用户可见表现；对未来写入方违约的健壮性残余
+- 修法：下批一行可修：全空条目跳过或占位名「未知 Bot」
+- 核验：审计官终审 build_todo 直调三形态对照探针＋install.py:465-468、update.py:139-154、:490 读码；报告 msg_533f86cc727b
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-017 test_readme _section docstring 写 AssertionError 实抛 StopIteration
+
+- 定级：次要
+- 定级依据：模块私有助手、无用户可见表现；唯一调用点先 assertIn 标题，正常缺失节路径 AssertionError 先红；仅标题子串在而整行不精确匹配才触 StopIteration（unittest 报 ERROR 非干净断言消息）——plan Task 5 Produces 措辞缺陷 plan-mandated，实现逐字照抄合规
+- 类型：测试、卫生
+- 端：后端、测试
+- 位置：
+  - tests/test_readme.py:57
+  - tests/test_readme.py:59
+- 现象与机制：
+  1. _section docstring 写「标题缺失抛 AssertionError」
+  2. 实现 next(...) 无缺省值，标题整行不精确匹配时实际抛 StopIteration
+  3. 锁定强度与变红有效性已实证（挪出节体 0/5 命中），仅异常路径类型与文档不符
+- 影响面：无行为影响；异常路径报错样式
+- 修法：下批改 docstring 为 StopIteration，或 :59 显式 try/except 转 AssertionError（取前者更简）
+- 核验：审计官终审探针实测异常类型＋:57 docstring 与 :59 next 逐字比对；报告 msg_533f86cc727b
 - 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
