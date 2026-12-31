@@ -181,6 +181,14 @@ REDLINE_GROUPS = (
     ),
 )
 
+# R6 豁免（需求 20261231115020）：非统筹官岗位包的渲染章程带「向其他岗位派活」
+# 节，节点名统筹官寻路与 orchestration reply 规则——整份章程文件豁免 R6；
+# R1–R5 与平台词扫描照旧全覆盖（含这些文件）。
+R6_EXEMPT_CHARTERS = frozenset(
+    f"seats/orca/{rid}/.agents/skills/using-mortise/SKILL.md"
+    for rid in frozenset(ROLE_IDS) - {"coordinator"}
+)
+
 # Text files by extension for the redline sweep; everything else (e.g. .png)
 # is binary and skipped. Extensionless shell scripts count as text.
 TEXT_EXTENSIONS = {
@@ -384,11 +392,11 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         text = roster.read_text(encoding="utf-8")
         headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
         self.assertEqual(headings, [ROLE_ZH_NAMES[r] for r in ROLE_IDS if r != "coordinator"])
-        self.assertIn("- Bot 名：架构师（派活时按这个名字找）", text)
+        self.assertIn("- Bot 名：Mortise·架构师（派活时按这个名字找；寻路规则见 using-mortise 技能「向其他岗位派活」一节）", text)
         self.assertIn("## 需求梳理师", text)
-        self.assertIn("- Bot 名：需求梳理师（派活时按这个名字找）", text)
+        self.assertIn("- Bot 名：Mortise·需求梳理师（派活时按这个名字找；寻路规则见 using-mortise 技能「向其他岗位派活」一节）", text)
         self.assertIn("## UX 设计师", text)
-        self.assertIn("- Bot 名：UX 设计师（派活时按这个名字找）", text)
+        self.assertIn("- Bot 名：Mortise·UX 设计师（派活时按这个名字找；寻路规则见 using-mortise 技能「向其他岗位派活」一节）", text)
         self.assertNotIn("统筹官", text)
         self.assertNotIn("mortise-", text)
         self.assertNotIn("版本库规矩", text)
@@ -412,6 +420,8 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
                     if only_roles is not None:
                         m = re.match(r"seats/orca/([^/]+)/", rel)
                         if m is None or m.group(1) not in only_roles:
+                            continue
+                        if label.startswith("R6") and rel in R6_EXEMPT_CHARTERS:
                             continue
                     for word in words:
                         if word in text:
@@ -455,6 +465,18 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             self.assertNotIn("平台适配", charter, rid)
             self.assertNotIn("tools.md", charter, rid)
             self.assertNotIn("插件", charter, rid)
+
+    def test_all_nine_charters_carry_dispatch_routing_section(self):
+        """九个渲染章程均含「向其他岗位派活」节与两条新危险信号行；寻址变量已替换、无残留占位符（需求 20261231115020 验收 1）。"""
+        for rid in ROLE_IDS:
+            charter = (
+                MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn("## 向其他岗位派活", charter, rid)
+            self.assertIn("「同名不问」", charter, rid)
+            self.assertIn("「三步没走完不算找不到」", charter, rid)
+            self.assertIn(f"`Mortise·{ROLE_ZH_NAMES[rid]}`", charter, rid)
+            self.assertNotIn("{{", charter, rid)
 
     def test_charter_skill_in_each_seat_demands_final_message_answers(self):
         """每个岗位章程都要求把回答、提问与证据写进最终消息（需求 20261230190912 验收 3）。"""

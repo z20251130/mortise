@@ -75,14 +75,14 @@ Expected: 构建成功、check「完全同步」、全部 PASS
 
 禁止项：绝不向不带标识也不带签名的 Bot 不问就派；带标识 Bot 发送失败回第 3 步。回统筹官一律 `orchestration reply` 按消息 id，不按名新开会话；只有手头没有它的消息可回时才按名派。危险信号表加两行：「同名不问」「三步没走完不算找不到」。
 
-- [ ] **Step 1: 写失败测试**——R6 扫描跳过渲染章程文件；新增断言：九个渲染章程均含新节标题与两条新危险信号行。
-- [ ] **Step 2: 跑一遍确认失败**
+- [x] **Step 1: 写失败测试**——R6 扫描跳过渲染章程文件；新增断言：九个渲染章程均含新节标题与两条新危险信号行。
+- [x] **Step 2: 跑一遍确认失败**
 
 Run: `python3 -m unittest tests.test_isolation_and_harnesses -v`
 Expected: 新节断言 FAIL（渲染产物还没有该节）
 
-- [ ] **Step 3: 实现**——模板新节（消费两个变量）与危险信号两行；R6 豁免同步落地。
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 3: 实现**——模板新节（消费两个变量）与危险信号两行；R6 豁免同步落地。
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest tests.test_isolation_and_harnesses tests.test_skill_wording -v`
 Expected: check 零漂移（渲染无残留 `{{` 由构建器保证）、全部 PASS（平台词与净化红线不命中）
