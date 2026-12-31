@@ -261,7 +261,7 @@ Expected: OK。
 - Consumes: 无。
 - Produces: `tests/test_readme.py` 模块级 `_section(text: str, heading: str) -> str`（标题行起至下一 `## ` 标题行前的切片；标题缺失抛 `AssertionError`）——本文件内复用，无跨任务接口。
 
-- [ ] **Step 1: 先改测试（失败测试）**——`test_readme_has_legacy_rename_guide_section` 改为切片断言，needle 在既有 7 个上扩并存 4 组：
+- [x] **Step 1: 先改测试（失败测试）**——`test_readme_has_legacy_rename_guide_section` 改为切片断言，needle 在既有 7 个上扩并存 4 组：
 
 ```python
 def _section(text: str, heading: str) -> str:
@@ -287,23 +287,23 @@ for needle in (
     self.assertIn(needle, section, needle)
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py"`
 Expected: FAIL with "别再把旧 Bot 改成同名"（README 尚无并存段）。
 
-- [ ] **Step 3: README 节内补并存一段**（现有段落之后、`## 本地台账看板` 之前，两句）
+- [x] **Step 3: README 节内补并存一段**（现有段落之后、`## 本地台账看板` 之前，两句）
 
 ```markdown
 已手动建了带前缀新 Bot 的：同岗位的旧 Bot 与它重复，旧 Bot 留一个就行，别再把旧 Bot 改成同名（会重名）。重名只会来自手动新建撞上已有 Bot——照上面改名提示走不会重名，安装器已堵住重复出卡。
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py"`
 Expected: OK。
 
-- [ ] **Step 5: 变红验证（验收 3，验后还原）**——临时把并存段整体挪到 `## 本地台账看板` 标题之后
+- [x] **Step 5: 变红验证（验收 3，验后还原）**——临时把并存段整体挪到 `## 本地台账看板` 标题之后
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py"`
 Expected: FAIL（needle 存在于全文但不在节内——证明切片锁有效）。还原后再跑：OK。

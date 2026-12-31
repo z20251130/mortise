@@ -53,6 +53,17 @@ def _table_rows(text: str, header: str) -> list[str]:
     raise AssertionError(f"未找到表头: {header}")
 
 
+def _section(text: str, heading: str) -> str:
+    """标题行起至下一 `## ` 标题行前的切片；标题缺失抛 AssertionError。"""
+    lines = text.splitlines()
+    start = next(i for i, l in enumerate(lines) if l.strip() == heading)
+    end = next(
+        (j for j in range(start + 1, len(lines)) if lines[j].startswith("## ")),
+        len(lines),
+    )
+    return "\n".join(lines[start:end])
+
+
 class ReadmeTests(unittest.TestCase):
     def test_readme_lists_bot_name_purpose_and_duty_for_every_role(self):
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
@@ -125,16 +136,14 @@ class ReadmeTests(unittest.TestCase):
         """「旧版已装怎么改名」一节：界面改名、什么都不丢、名字须与速查表一致。"""
         text = (MORTISE_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("## 旧版已装怎么改名", text)
+        section = _section(text, "## 旧版已装怎么改名")
         for needle in (
-            "Orca 界面改名",
-            "什么都不丢",
-            "完全一致",
-            "U+00B7",
-            "首尾不带空格",
-            "拼不一致会提示",
-            "改不了名也不影响使用",
+            "Orca 界面改名", "什么都不丢", "完全一致", "U+00B7", "首尾不带空格",
+            "拼不一致会提示", "改不了名也不影响使用",
+            "留一个", "别再把旧 Bot 改成同名", "会重名",
+            "重名只会来自手动新建撞上已有 Bot", "安装器已堵住重复出卡",
         ):
-            self.assertIn(needle, text, needle)
+            self.assertIn(needle, section, needle)
 
     def test_agents_md_describes_the_seat_product(self):
         text = (MORTISE_ROOT / "AGENTS.md").read_text(encoding="utf-8")
