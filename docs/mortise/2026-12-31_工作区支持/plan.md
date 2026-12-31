@@ -59,7 +59,7 @@
   - 构建原子性：只整体替换 `seats/<target>/` 子树（`seats/` 根不存在时先创建；旧子树先改名腾位、失败回滚）；`seats/` 根目录本身与别的场景目录不动。
   - check 范围：缺失/漂移/权限/软链/字节码缓存检查与 `LEGACY_PRODUCT_PATHS` 不变，「多余」扫描限定在 `seats/<target>/`——别的场景目录不算多余；`seats/` 根目录模式检查保留。
 
-- [ ] **Step 1: 写失败测试（`tests/test_build.py` 新增，全部在 fixture 内自造场景夹具，不依赖真实场景内容）**
+- [x] **Step 1: 写失败测试（`tests/test_build.py` 新增，全部在 fixture 内自造场景夹具，不依赖真实场景内容）**
 
 夹具方式：`make_fixture_root` 已拷贝真实 `src/`（含 Task 1 建的空场景骨架），测试再按需往 fixture 的 `src/scenarios/<t>/skills/<技能>/` 写夹具文件。新增用例至少覆盖：
 ①叠加进位——fixture 写 `src/scenarios/orca/skills/finishing-a-development-branch/references/extra.md`（内容 `"X"`）后 `build_project(root, "orca")`：coordinator 包（有该技能）含该文件、reviewer 包（无该技能）不含；写 `src/scenarios/standalone/skills/verification-before-completion/NOTE.md` 后 `build_project(root, "standalone")`：九个岗位包都含它。
@@ -69,16 +69,16 @@
 ⑤check 范围——先 build standalone 再 build orca：`check_project(root)` == []（缺省只比对 orca）；在 `seats/standalone/` 塞 `STRAY.txt` 后 `check_project(root)` 仍 == []，`check_project(root, "standalone")` 报该多余；CLI 子进程 `--target standalone` build 后再 `--target standalone --check` 退出 0。
 ⑥权限——standalone 产物目录 0755、文件 0644（沿用既有钉模式断言的写法）。
 
-- [ ] **Step 2: 跑一遍，确认它失败**
+- [x] **Step 2: 跑一遍，确认它失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_build.py" -v`
 Expected: FAIL——新用例全红（`--target` 不被识别／无叠加行为／无报错分支）；既有用例零回归。
 
-- [ ] **Step 3: 实现 `scripts/build.py` 场景组装**
+- [x] **Step 3: 实现 `scripts/build.py` 场景组装**
 
 按 Interfaces 逐条落地：`--target` 参数与场景校验（消息含「未知场景」）；渲染树按 `seats/<target>/` 前缀生成；共享技能装完后叠加 `src/scenarios/<target>/skills/**`（排序确定、跳过 `skills/` 以外内容）；双源与生成路径占用检查（消息含「双源」）；manifest 仅 orca 目标；`build_project` 只原子替换 `seats/<target>/` 子树（含失败回滚，逻辑照现 `seats/` 整树换装的形状缩小到子树）；`check_project` 的「多余」扫描限定目标子树、其余检查不变；缺省 target 的两条成功消息逐字不变。`.gitignore` 追加一行 `/seats/standalone/`。
 
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest discover -s tests -p "test_build.py" -v`
 Expected: PASS——真实仓构建零漂移（真实场景尚无内容，期望树不变）；test_build 全绿（新用例＋既有零回归）。

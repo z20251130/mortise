@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Mortise 声明式构建器：把 ``src/`` 单源编译为 ``seats/orca/<id>/`` Orca 岗位包。
+"""Mortise 声明式构建器：把 ``src/`` 共享区＋``src/scenarios/<场景>/`` 场景地盘
+编译为 ``seats/<场景>/<id>/`` 岗位包（缺省场景 ``orca``）。
 
 零第三方依赖（仅 Python 标准库）。契约：
-- ``python3 scripts/build.py [--root DIR]``：校验并全量构建；成功返回 0。
-- ``python3 scripts/build.py [--root DIR] --check``：内存重渲染并与磁盘逐字节比对；
-  存在漂移/缺失/多余/旧产物时把差异清单写入 stderr 并返回 1。
-- Schema 非法（roles.json / SKILL.md frontmatter）时写 stderr 返回 1。
+- ``python3 scripts/build.py [--root DIR] [--target 场景]``：校验并按场景全量
+  构建，只原子替换 ``seats/<target>/`` 子树；成功返回 0。
+- ``python3 scripts/build.py [--root DIR] [--target 场景] --check``：内存重渲染
+  并与磁盘逐字节比对（「多余」扫描限定 ``seats/<target>/`` 子树）；存在漂移/
+  缺失/多余/旧产物时把差异清单写入 stderr 并返回 1。
+- Schema 非法（roles.json / SKILL.md frontmatter）、未知场景、场景地盘与共享
+  区同路径或占用构建器生成路径（双源）时写 stderr 返回 1。
 
 每个岗位包只含 ``.agents/skills/``（本岗位技能，含构建器渲染的开场技能
 ``using-mortise``）。``seats/orca/manifest.json`` 汇总九个岗位建 Bot 时填的
@@ -49,6 +53,16 @@ ROLE_FIELDS = (
 LEGACY_PRODUCT_PATHS = ("roles", ".claude-plugin", ".agents/plugins")
 PRODUCT_DIR_MODE = 0o755
 PRODUCT_FILE_MODE = 0o644
+# 场景地盘禁占的构建器生成路径：(技能名, 技能内相对路径)。using-mortise/SKILL.md
+# 是每个岗位包都生成的开场技能；orchestrating-plans/references/role-roster.md
+# 对任何岗位保留禁占（即使该岗位不生成花名册）。目标根 manifest.json 同为生成
+# 路径，但叠加映射只写 <岗位id>/.agents/skills/**，天然不可达，无需检查。
+GENERATED_SKILL_PATHS = frozenset(
+    {
+        ("using-mortise", "SKILL.md"),
+        ("orchestrating-plans", "references/role-roster.md"),
+    }
+)
 
 
 def _fail(message: str) -> None:
@@ -256,12 +270,62 @@ def _bullets(items: list[str], prefix: str = "- ") -> str:
     return "\n".join(prefix + item for item in items)
 
 
-def seat_prefix(role: dict) -> str:
-    """该岗位包在产物树中的相对目录前缀。"""
-    return f"seats/orca/{role['id']}"
+def seat_prefix(role: dict, target: str = "orca") -> str:
+    """该岗位包在产物树中的相对目录前缀（缺省场景 orca）。"""
+    return f"seats/{target}/{role['id']}"
 
 
-def _render_charter(role: dict, template: str, roles: list[dict]) -> str:
+def _require_known_target(root: Path, target: str) -> None:
+    """目标必须是 src/scenarios/ 下的场景目录名，否则报「未知场景」。"""
+    scenarios = Path(root) / "src" / "scenarios"
+    if not scenarios.is_dir():
+        _fail(f"未知场景: {target}（src/scenarios/ 不存在）")
+    valid = sorted(p.name for p in scenarios.iterdir() if p.is_dir())
+    if target not in valid:
+        _fail(f"未知场景: {target}（合法场景：{'、'.join(valid)}）")
+
+
+def _overlay_scenario(
+    root: Path, target: str, roles: list[dict], tree: dict[str, bytes]
+) -> None:
+    """把 src/scenarios/<target>/skills/** 叠加进带该技能的岗位包。
+
+    只新增、不覆盖：与共享区同路径、或占用构建器生成路径的文件报「双源」；
+    场景目录内 skills/ 以外的内容不参与叠加。
+    """
+    skills_root = root / "src" / "scenarios" / target / "skills"
+    if not skills_root.is_dir():
+        return
+    scene_skills = sorted(p.name for p in skills_root.iterdir() if p.is_dir())
+    for skill_name in scene_skills:
+        skill_dir = skills_root / skill_name
+        for path in sorted(skill_dir.rglob("*")):
+            rel = path.relative_to(skill_dir)
+            if any(part == "__pycache__" for part in rel.parts):
+                continue
+            if path.is_dir() or path.suffix == ".pyc":
+                continue
+            rel_posix = rel.as_posix()
+            scene_ref = f"src/scenarios/{target}/skills/{skill_name}/{rel_posix}"
+            shared = root / "src" / "skills" / skill_name / rel
+            if shared.is_file():
+                _fail(
+                    f"双源: {scene_ref} 与共享区同路径冲突: "
+                    f"src/skills/{skill_name}/{rel_posix}"
+                )
+            if (skill_name, rel_posix) in GENERATED_SKILL_PATHS:
+                _fail(
+                    f"双源: {scene_ref} 占用构建器生成路径: "
+                    f"seats/{target}/<岗位id>/.agents/skills/{skill_name}/{rel_posix}"
+                )
+            for role in roles:
+                if skill_name in role["skills"]:
+                    tree[
+                        f"{seat_prefix(role, target)}/.agents/skills/{skill_name}/{rel_posix}"
+                    ] = path.read_bytes()
+
+
+def _render_charter(role: dict, template: str, roles: list[dict], target: str) -> str:
     mapping = {
         "ROLE_ZH_NAME": role["zhName"],
         "ROLE_BOT_NAME": BOT_NAME_PREFIX + role["zhName"],
@@ -274,7 +338,8 @@ def _render_charter(role: dict, template: str, roles: list[dict]) -> str:
     }
     charter = _render_template(template, mapping, "src/harness/using-mortise.md.tmpl")
     name, description = parse_skill_frontmatter(
-        charter, f"seats/orca/{role['id']}/.agents/skills/using-mortise/SKILL.md（渲染产物）"
+        charter,
+        f"seats/{target}/{role['id']}/.agents/skills/using-mortise/SKILL.md（渲染产物）",
     )
     if name != "using-mortise":
         _fail("using-mortise 模板 frontmatter 的 name 必须是 using-mortise")
@@ -322,16 +387,18 @@ def _copy_dir_into_tree(src_dir: Path, dest_prefix: str, tree: dict[str, bytes])
         tree[f"{dest_prefix}/{rel.as_posix()}"] = path.read_bytes()
 
 
-def render_expected_tree(root: Path) -> dict[str, bytes]:
-    """在内存中渲染全部目标文件。
+def render_expected_tree(root: Path, target: str = "orca") -> dict[str, bytes]:
+    """在内存中渲染目标场景的全部目标文件（缺省场景 orca）。
 
     返回 {相对 root 的 POSIX 路径: 字节内容}，覆盖每个岗位包的
-    ``.agents/skills/``（using-mortise 及 roles.json 声明的全部技能）、统筹官
-    专属的 role-roster.md，以及汇总建 Bot 负责内容的 ``seats/orca/manifest.json``
-    （真源 src/bot-charters.json）。每个岗位包顶层只含 ``.agents/skills/``。
-    Schema 或被引用技能非法时抛 ValueError。
+    ``.agents/skills/``（using-mortise 及 roles.json 声明的全部技能，叠加
+    ``src/scenarios/<target>/skills/**``）、统筹官专属的 role-roster.md，以及
+    仅 ``target == "orca"`` 时生成的 ``seats/orca/manifest.json``（真源
+    src/bot-charters.json）。每个岗位包顶层只含 ``.agents/skills/``。
+    未知场景、Schema 或被引用技能非法、场景地盘双源时抛 ValueError。
     """
     root = Path(root)
+    _require_known_target(root, target)
     roles = load_config(root)
     validate_config(roles, root, require_skills=True)
     charters = load_charters(root, roles)
@@ -342,9 +409,9 @@ def render_expected_tree(root: Path) -> dict[str, bytes]:
 
     tree: dict[str, bytes] = {}
     for role in roles:
-        base = seat_prefix(role)
+        base = seat_prefix(role, target)
         tree[f"{base}/.agents/skills/using-mortise/SKILL.md"] = _render_charter(
-            role, charter_template, roles
+            role, charter_template, roles, target
         ).encode("utf-8")
         for skill_name in role["skills"]:
             _copy_dir_into_tree(
@@ -356,27 +423,32 @@ def render_expected_tree(root: Path) -> dict[str, bytes]:
             tree[
                 f"{base}/.agents/skills/orchestrating-plans/references/role-roster.md"
             ] = _render_roster(role, roles).encode("utf-8")
-    manifest = {
-        "roles": [
-            {
-                "id": role["id"],
-                "name": BOT_NAME_PREFIX + role["zhName"],
-                "purpose": charters[role["id"]],
-                "path": seat_prefix(role),
-            }
-            for role in roles
-        ]
-    }
-    tree["seats/orca/manifest.json"] = (
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-    ).encode("utf-8")
+    _overlay_scenario(root, target, roles, tree)
+    if target == "orca":
+        manifest = {
+            "roles": [
+                {
+                    "id": role["id"],
+                    "name": BOT_NAME_PREFIX + role["zhName"],
+                    "purpose": charters[role["id"]],
+                    "path": seat_prefix(role, target),
+                }
+                for role in roles
+            ]
+        }
+        tree["seats/orca/manifest.json"] = (
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+        ).encode("utf-8")
     return tree
 
 
-def build_project(root: Path) -> None:
-    """全量构建：临时目录渲染 -> 原子替换 seats/，旧岗位不残留。"""
+def build_project(root: Path, target: str = "orca") -> None:
+    """按场景全量构建：临时目录渲染 -> 原子替换 seats/<target>/ 子树，旧岗位不残留。
+
+    seats/ 根不存在时先创建；seats/ 根本身与别的场景目录不动；替换失败回滚。
+    """
     root = Path(root)
-    tree = render_expected_tree(root)
+    tree = render_expected_tree(root, target)
     tmp = Path(tempfile.mkdtemp(dir=root, prefix=".mortise-build-"))
     try:
         staging = tmp / "staging"
@@ -388,37 +460,45 @@ def build_project(root: Path) -> None:
             dest.chmod(PRODUCT_FILE_MODE)
         for d in [staging, *sorted(p for p in staging.rglob("*") if p.is_dir())]:
             d.chmod(PRODUCT_DIR_MODE)
-        seats_dir = root / "seats"
-        previous = tmp / "previous-seats"
+        seats_root = root / "seats"
+        if seats_root.is_symlink() and not seats_root.exists():
+            seats_root.unlink()
+        if not seats_root.exists():
+            seats_root.mkdir()
+            seats_root.chmod(PRODUCT_DIR_MODE)
+        target_dir = seats_root / target
+        previous = tmp / "previous-target"
         moved_previous = False
-        # Swap seats/ wholesale so a removed role cannot linger; roll back on error.
-        if seats_dir.exists() or seats_dir.is_symlink():
-            seats_dir.rename(previous)
+        # 只整体替换 seats/<target>/ 子树，别的场景目录与 seats/ 根不动；失败回滚。
+        if target_dir.exists() or target_dir.is_symlink():
+            target_dir.rename(previous)
             moved_previous = True
         try:
-            (staging / "seats").rename(seats_dir)
+            (staging / "seats" / target).rename(target_dir)
         except BaseException:
             if (
                 moved_previous
                 and (previous.exists() or previous.is_symlink())
-                and not (seats_dir.exists() or seats_dir.is_symlink())
+                and not (target_dir.exists() or target_dir.is_symlink())
             ):
-                previous.rename(seats_dir)
+                previous.rename(target_dir)
             raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def check_project(root: Path) -> list[str]:
-    """内存重渲染并与磁盘逐字节比对；返回差异描述列表（空列表代表完全同步）。
+def check_project(root: Path, target: str = "orca") -> list[str]:
+    """内存重渲染目标场景并与磁盘逐字节比对（缺省场景 orca）。
 
-    同时反扫生成物域（seats/）：任何多余文件、多余空目录、符号链接或
-    ``__pycache__`` 目录，以及任何文件/目录权限漂移都记为问题；
-    LEGACY_PRODUCT_PATHS 里的旧产物目录（含悬空软链）还在也报。
-    开发者在 tests/ 或 scripts/ 下留下的字节码缓存不在生成物域内，不会误报。
+    返回差异描述列表（空列表代表完全同步）。同时反扫 ``seats/<target>/``
+    子树：任何多余文件、多余空目录、符号链接或 ``__pycache__`` 目录，以及
+    任何文件/目录权限漂移都记为问题；别的场景目录不算多余。``seats/`` 根
+    目录模式检查保留；LEGACY_PRODUCT_PATHS 里的旧产物目录（含悬空软链）
+    还在也报。开发者在 tests/ 或 scripts/ 下留下的字节码缓存不在生成物域内，
+    不会误报。
     """
     root = Path(root)
-    expected = render_expected_tree(root)
+    expected = render_expected_tree(root, target)
     expected_dirs: set[str] = set()
     for rel in expected:
         parent = Path(rel).parent
@@ -450,25 +530,31 @@ def check_project(root: Path) -> list[str]:
                 f"漂移(目录权限): {seats.relative_to(root).as_posix()}"
                 f"（应为 {oct(PRODUCT_DIR_MODE)}，实际 {oct(stat.S_IMODE(seats.stat().st_mode))}）"
             )
-        for path in sorted(seats.rglob("*")):
-            rel = path.relative_to(root).as_posix()
-            if path.is_symlink():
+        target_seat = seats / target
+        if target_seat.is_symlink():
+            issues.append(
+                f"漂移(符号链接): {target_seat.relative_to(root).as_posix()}"
+            )
+        elif target_seat.is_dir():
+            for path in sorted(target_seat.rglob("*")):
+                rel = path.relative_to(root).as_posix()
+                if path.is_symlink():
+                    if rel not in expected:
+                        issues.append(f"漂移(符号链接): {rel}")
+                    continue
+                if path.is_dir():
+                    if path.name == "__pycache__":
+                        issues.append(f"漂移(字节码缓存): {rel}/")
+                    elif rel not in expected_dirs:
+                        issues.append(f"多余(目录): {rel}/")
+                    elif stat.S_IMODE(path.stat().st_mode) != PRODUCT_DIR_MODE:
+                        issues.append(
+                            f"漂移(目录权限): {rel}"
+                            f"（应为 {oct(PRODUCT_DIR_MODE)}，实际 {oct(stat.S_IMODE(path.stat().st_mode))}）"
+                        )
+                    continue
                 if rel not in expected:
-                    issues.append(f"漂移(符号链接): {rel}")
-                continue
-            if path.is_dir():
-                if path.name == "__pycache__":
-                    issues.append(f"漂移(字节码缓存): {rel}/")
-                elif rel not in expected_dirs:
-                    issues.append(f"多余(目录): {rel}/")
-                elif stat.S_IMODE(path.stat().st_mode) != PRODUCT_DIR_MODE:
-                    issues.append(
-                        f"漂移(目录权限): {rel}"
-                        f"（应为 {oct(PRODUCT_DIR_MODE)}，实际 {oct(stat.S_IMODE(path.stat().st_mode))}）"
-                    )
-                continue
-            if rel not in expected:
-                issues.append(f"多余: {rel}")
+                    issues.append(f"多余: {rel}")
     for legacy in LEGACY_PRODUCT_PATHS:
         lp = root / legacy
         if lp.exists() or lp.is_symlink():
@@ -485,6 +571,11 @@ def main(argv: list[str] | None = None) -> int:
         help="项目根目录（默认为 mortise/ 仓库根）",
     )
     parser.add_argument(
+        "--target",
+        default="orca",
+        help="目标场景（src/scenarios/ 下的目录名，缺省 orca）",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="校验磁盘产物与 src/ 是否逐字节同步，不同步则退出码 1",
@@ -492,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.check:
-            issues = check_project(args.root)
+            issues = check_project(args.root, target=args.target)
             if issues:
                 for issue in issues:
                     print(issue, file=sys.stderr)
@@ -500,9 +591,12 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print("check 通过：产物与 src/ 完全同步")
             return 0
-        build_project(args.root)
+        build_project(args.root, target=args.target)
         roles = load_config(args.root)
-        print(f"构建完成：{len(roles)} 个岗位包 → {Path(args.root).resolve() / 'seats' / 'orca'}")
+        print(
+            f"构建完成：{len(roles)} 个岗位包"
+            f" → {Path(args.root).resolve() / 'seats' / args.target}"
+        )
         return 0
     except ValueError as exc:
         print(f"build: 校验失败：{exc}", file=sys.stderr)

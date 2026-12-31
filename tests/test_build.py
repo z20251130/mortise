@@ -472,5 +472,172 @@ class BuildAndHarnessTests(unittest.TestCase):
             self.assertIn("何时使用：", str(ctx.exception))
 
 
+class ScenarioAssemblyTests(unittest.TestCase):
+    """--target 场景组装：叠加进位、双源与未知场景报错、子树替换与子树比对。
+
+    全部在 fixture 内自造场景夹具（往 make_fixture_root 拷出的
+    src/scenarios/<target>/skills/ 写文件），不依赖真实场景内容。
+    """
+
+    def write_scene_file(self, root: Path, target: str, rel: str, content: str) -> Path:
+        path = root / "src" / "scenarios" / target / "skills" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def scene_seat_paths(self, root: Path, target: str, rid: str, rel: str) -> Path:
+        return root / "seats" / target / rid / ".agents" / "skills" / rel
+
+    def test_overlay_lands_only_in_skill_carrying_packages(self):
+        """①叠加进位：带该技能的岗位包收到场景文件，不带的不收。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            self.write_scene_file(
+                root, "orca",
+                "finishing-a-development-branch/references/extra.md", "X",
+            )
+            build.build_project(root, "orca")
+            coord = self.scene_seat_paths(
+                root, "orca", "coordinator",
+                "finishing-a-development-branch/references/extra.md",
+            )
+            self.assertTrue(coord.is_file(), "coordinator 带该技能，应收到场景叠加文件")
+            self.assertEqual(coord.read_text(encoding="utf-8"), "X")
+            reviewer = self.scene_seat_paths(
+                root, "orca", "reviewer",
+                "finishing-a-development-branch/references/extra.md",
+            )
+            self.assertFalse(reviewer.exists(), "reviewer 不带该技能，不应收到场景叠加文件")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            self.write_scene_file(
+                root, "standalone",
+                "verification-before-completion/NOTE.md", "N",
+            )
+            build.build_project(root, "standalone")
+            for rid in ROLE_IDS:
+                note = self.scene_seat_paths(
+                    root, "standalone", rid,
+                    "verification-before-completion/NOTE.md",
+                )
+                self.assertTrue(note.is_file(), f"{rid} 应收到 standalone 场景叠加文件")
+
+    def test_double_source_collisions_name_both_paths(self):
+        """②双源：同共享路径、占用生成路径（含花名册禁占）逐一触发。"""
+        cases = [
+            (
+                "tracking-requirements/SKILL.md",
+                "src/skills/tracking-requirements/SKILL.md",
+            ),
+            (
+                "using-mortise/SKILL.md",
+                ".agents/skills/using-mortise/SKILL.md",
+            ),
+            (
+                "orchestrating-plans/references/role-roster.md",
+                ".agents/skills/orchestrating-plans/references/role-roster.md",
+            ),
+        ]
+        for scene_rel, occupied in cases:
+            with self.subTest(scene_rel=scene_rel):
+                with tempfile.TemporaryDirectory() as td:
+                    root = make_fixture_root(Path(td))
+                    self.write_scene_file(root, "orca", scene_rel, "X")
+                    with self.assertRaises(ValueError) as ctx:
+                        build.build_project(root, "orca")
+                    message = str(ctx.exception)
+                    self.assertIn("双源", message, scene_rel)
+                    self.assertIn(
+                        f"src/scenarios/orca/skills/{scene_rel}", message, scene_rel
+                    )
+                    self.assertIn(occupied, message, scene_rel)
+
+    def test_unknown_target_fails_api_and_cli(self):
+        """③未知场景：API 抛 ValueError；CLI 退出 1 且 stderr 含「未知场景」。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            with self.assertRaises(ValueError) as ctx:
+                build.build_project(root, "no-such")
+            self.assertIn("未知场景", str(ctx.exception))
+            self.assertIn("no-such", str(ctx.exception))
+            cli = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"),
+                 "--root", str(root), "--target", "no-such"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+            self.assertIn("未知场景", cli.stderr)
+            self.assertIn("no-such", cli.stderr)
+
+    def test_standalone_has_no_manifest_and_orca_build_leaves_subtree_untouched(self):
+        """④manifest 与子树：standalone 无 manifest 且恰为九岗位；orca 重建不动它。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root, "standalone")
+            standalone = root / "seats/standalone"
+            self.assertFalse((standalone / "manifest.json").exists())
+            self.assertEqual(
+                sorted(p.name for p in standalone.iterdir()), sorted(ROLE_IDS)
+            )
+            snapshot = {
+                p.relative_to(root).as_posix(): (stat.S_IMODE(p.stat().st_mode), p.read_bytes())
+                for p in sorted(standalone.rglob("*"))
+                if p.is_file()
+            }
+            build.build_project(root)  # 缺省 orca
+            self.assertTrue((root / "seats/orca/manifest.json").is_file())
+            after = {
+                p.relative_to(root).as_posix(): (stat.S_IMODE(p.stat().st_mode), p.read_bytes())
+                for p in sorted(standalone.rglob("*"))
+                if p.is_file()
+            }
+            self.assertEqual(snapshot, after, "orca 重建不得动 seats/standalone/ 子树")
+
+    def test_check_scopes_stray_scan_to_target_subtree(self):
+        """⑤check 范围：缺省只比对 orca；别的场景目录不算多余。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root, "standalone")
+            build.build_project(root)  # 缺省 orca
+            self.assertEqual(build.check_project(root), [])
+            (root / "seats/standalone/STRAY.txt").write_text("s\n", encoding="utf-8")
+            self.assertEqual(
+                build.check_project(root), [],
+                "缺省 check 只比对 orca，standalone 里的多余不算",
+            )
+            issues = build.check_project(root, "standalone")
+            self.assertTrue(
+                any("多余" in i and "STRAY.txt" in i for i in issues), issues
+            )
+            cli_build = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"),
+                 "--root", str(root), "--target", "standalone"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli_build.returncode, 0, cli_build.stdout + cli_build.stderr)
+            cli_check = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"),
+                 "--root", str(root), "--target", "standalone", "--check"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli_check.returncode, 0, cli_check.stdout + cli_check.stderr)
+
+    def test_standalone_products_pinned_modes(self):
+        """⑥权限：standalone 产物目录 0755、文件 0644（钉模式）。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            old_umask = os.umask(0)
+            try:
+                build.build_project(root, "standalone")
+            finally:
+                os.umask(old_umask)
+            seats = root / "seats"
+            for d in [seats, *[p for p in seats.rglob("*") if p.is_dir()]]:
+                self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o755, str(d))
+            for f in [p for p in seats.rglob("*") if p.is_file()]:
+                self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o644, str(f))
+
+
 if __name__ == "__main__":
     unittest.main()
