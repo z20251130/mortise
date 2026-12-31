@@ -283,16 +283,14 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         self.assertIn("Rulings I made", fr)
         self.assertIn("finishing-a-development-branch", fr)
 
-    def test_orchestrating_plans_stop_conditions_include_external_bot_gate(self):
-        """停下情形四种改五种：借 Mortise 之外的 Bot 前先停下问业主（配合章程
-        「向其他岗位派活」寻路节第 3 步），且净化红线对该技能仍零命中。"""
+    def test_orchestrating_plans_stop_conditions_are_four(self):
+        """停下情形收敛为四种：停止的理由只有点名的四种，旧计数措辞
+        零残留；净化红线对该技能仍零命中。"""
         text = self._skill_text("orchestrating-plans")
-        self.assertIn("让你停下来的只有五件事", text)
-        self.assertIn("借 Mortise 之外的 Bot 前先停下问业主", text)
-        # 计数文案同步：旧的四件/四种措辞只允许留在执行角色报告状态处
-        self.assertNotIn("让你停下来的只有四件事", text)
-        self.assertNotIn("点名的四种", text)
-        self.assertIn("点名的五种", text)
+        self.assertIn("让你停下来的只有四件事", text)
+        self.assertIn("点名的四种", text)
+        for token in ("借 Mortise 之外的 Bot", "五件事", "五种"):
+            self.assertNotIn(token, text, f"orchestrating-plans 含旧词「{token}」")
         for frags, token in zip(FORBIDDEN_FRAGMENTS, FORBIDDEN_PURIFICATION):
             self.assertNotIn(
                 token, text, f"orchestrating-plans 含禁词 {'+'.join(frags)}（净化红线）"

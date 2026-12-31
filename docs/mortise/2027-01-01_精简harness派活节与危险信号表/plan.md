@@ -99,12 +99,12 @@ Expected: OK（须在 Step 5 之后跑——isolation 模块读 seats 渲染产�
 **Interfaces:**
 - Produces: SKILL.md 含「停止的理由只有下面点名的四种」（`:18`）、「让你停下来的只有四件事」「点名的四种」（`:22`），不含三旧词——Task 3 验收 7 依赖。
 
-- [ ] **Step 1: 改 `src/skills/orchestrating-plans/SKILL.md`**
+- [x] **Step 1: 改 `src/skills/orchestrating-plans/SKILL.md`**
 
 `:18`：「点名的五种」→「点名的四种」，该行其余文字不动。
 `:22`：改为「让你停下来的只有四件事：不可逆或破坏性的操作；安全敏感的动作；按惯例要先问过再做的副作用（合并、向共享分支推送、发布）；以及坏到条条前路都是瞎猜的计划。」——删去「借 Mortise 之外的 Bot 前先停下问业主（配合章程「向其他岗位派活」节的借外部先问步）；」分句；其后「遇到这些，停下并请示。…」不动；文件其余文字不动。
 
-- [ ] **Step 2: 对齐 `tests/test_planning_and_coord_skills.py:286-300`**
+- [x] **Step 2: 对齐 `tests/test_planning_and_coord_skills.py:286-300`**
 
 测试改名（现名 `…stop_conditions_include_external_bot_gate` 已不实）：建议 `test_orchestrating_plans_stop_conditions_are_four`；docstring 重写，删借外部 Bot 语境。断言集合改为——
 `:290` `assertIn("让你停下来的只有五件事", text)` → `assertIn("让你停下来的只有四件事", text)`；
@@ -114,7 +114,7 @@ Expected: OK（须在 Step 5 之后跑——isolation 模块读 seats 渲染产�
 新增 3 条 `assertNotIn`：「借 Mortise 之外的 Bot」「五件事」「五种」（已核 SKILL.md 全文仅 `:18/:22` 含旧词，改后零命中，断言安全；钉 Review Focus 第 2 条 / spec 反目标 6）；
 净化红线循环与 `:249-250`「5 轮」锚点不动。
 
-- [ ] **Step 3: 跑测试**
+- [x] **Step 3: 跑测试**
 
 Run: `python3 -m unittest tests.test_planning_and_coord_skills -v`
 Expected: OK。
