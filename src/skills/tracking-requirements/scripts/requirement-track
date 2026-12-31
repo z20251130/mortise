@@ -3,12 +3,14 @@
 # （docs/mortise/ 档案目录与冻结卡片 schema 的唯一写入口）。
 #
 # 用法:
-#   requirement-track init <YYYY-MM-DD_需求名>
+#   requirement-track [-C DIR] init <YYYY-MM-DD_需求名>
 #       在仓库根建档：建 docs/mortise/<夹名>/（README.md 卡片 + assets/），
 #       ID 取建档时刻真实时钟（YYYYMMDDHHMMSS），stdout 打印 folder<TAB>id。
 #       必须在仓库根运行；夹已存在则失败。
-#   requirement-track <需求夹路径|14位ID> <事件>
+#   requirement-track [-C DIR] <需求夹路径|14位ID> <事件>
 #       定位卡片、按映射翻状态并追加事件行，stdout 打印 status:<新状态>。
+#   [-C DIR] 可选首参：先 cd DIR 再解析其余参数，init 与按 ID 定位借此指向
+#       指定 worktree。
 #
 # 事件（状态九值映射）:
 #   梳理开始→梳理中    设计定稿→待排计划    计划就绪→待开发
@@ -39,8 +41,9 @@ set -euo pipefail
 usage() {
     cat >&2 <<'EOF'
 用法:
-  requirement-track init <YYYY-MM-DD_需求名>   建档（在仓库根运行）
-  requirement-track <需求夹路径|14位ID> <事件>     记一笔流转
+  requirement-track [-C DIR] init <YYYY-MM-DD_需求名>   建档（在仓库根运行）
+  requirement-track [-C DIR] <需求夹路径|14位ID> <事件>     记一笔流转
+  [-C DIR] 先 cd DIR 再解析，init 与按 ID 定位借此指向指定 worktree
 事件: 梳理开始 设计定稿 计划就绪 进开发 待交付 交付 挂起 废弃 恢复
       改名:<新名称段>  优先级:<P0-P4>  产物:<目标>  产物-:<目标>
 EOF
@@ -412,6 +415,21 @@ main() {
     if (($# == 0)); then
         usage
         exit 1
+    fi
+    if [[ ${1:-} == -C ]]; then
+        if (($# < 2)); then
+            usage
+            exit 1
+        fi
+        if [[ ! -d $2 ]]; then
+            die "-C 目标不存在或不是目录: $2"
+        fi
+        cd "$2" || die "无法进入 -C 目录: $2"
+        shift 2
+        if (($# == 0)); then
+            usage
+            exit 1
+        fi
     fi
     if [[ $1 == init ]]; then
         if (($# < 2)); then

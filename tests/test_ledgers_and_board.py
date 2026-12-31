@@ -424,6 +424,70 @@ class LedgersAndBoardTests(unittest.TestCase):
         self.assertEqual(out.returncode, 1, out.stderr)
         self.assert_cjk_stderr(out)
 
+    def test_requirement_track_dash_c_targets_worktree_and_rejects_bad_dir(self):
+        # A commit is needed first so `git worktree add` can branch off HEAD.
+        (self.repo / "base.txt").write_text("base\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-m", "base")
+        wt = self.repo.parent / "wt"
+        self.git("worktree", "add", str(wt))
+
+        # -C DIR cd's into DIR before parsing: init archives inside the worktree.
+        out = self.run_track("-C", str(wt), "init", "2026-12-27_工树需求")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        folder, rid = out.stdout.strip().split("\t")
+        self.assertEqual(folder, "2026-12-27_工树需求")
+        wt_card = wt / "docs/mortise" / folder / "README.md"
+        self.assertTrue(wt_card.is_file())
+        self.assertIn("- ID：%s\n" % rid, wt_card.read_text(encoding="utf-8"))
+
+        # ID lookup scans the -C target repo: the event lands in the worktree card.
+        out = self.run_track("-C", str(wt), rid, "梳理开始")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "status:梳理中")
+        self.assertIn("- 状态：梳理中\n", wt_card.read_text(encoding="utf-8"))
+
+        # The main checkout's ledger stays untouched: no such folder at all.
+        self.assertFalse((self.repo / "docs/mortise" / folder).exists())
+        self.assertFalse((self.repo / "docs/mortise").exists())
+
+        # Board data mirrors the split: parse the requirements API for both roots
+        # via the same capability loader the board uses — the main view must not
+        # contain the card, the worktree view must contain exactly this one.
+        serve = load_serve()
+        caps = serve.load_capabilities(serve.CAP_DIR)
+        api = next(
+            r["handler"]
+            for c in caps
+            for r in c["routes"]
+            if r["path"] == "/api/requirements.json"
+        )
+        self.assertEqual(api(self.repo)["requirements"], [])
+        rows = api(wt)["requirements"]
+        self.assertEqual([r["folder"] for r in rows], [folder])
+        self.assertEqual(rows[0]["id"], rid)
+        self.assertEqual(rows[0]["status"], "梳理中")
+
+        # -C with no directory argument: usage, exit 1.
+        out = self.run_track("-C")
+        self.assertEqual(out.returncode, 1)
+        self.assert_cjk_stderr(out)
+        # Bare -C DIR with nothing after it: usage, exit 1.
+        out = self.run_track("-C", str(wt))
+        self.assertEqual(out.returncode, 1)
+        self.assert_cjk_stderr(out)
+        # -C pointing at a nonexistent path: die, exit 1, nothing archived anywhere.
+        out = self.run_track("-C", str(self.repo.parent / "no-such-dir"), "init", "2026-12-27_野需求")
+        self.assertEqual(out.returncode, 1, out.stderr)
+        self.assert_cjk_stderr(out)
+        self.assertFalse((wt / "docs/mortise" / "2026-12-27_野需求").exists())
+        # -C pointing at an existing non-directory (a plain file): die, exit 1.
+        stray = self.repo.parent / "stray-file"
+        stray.write_text("x\n", encoding="utf-8")
+        out = self.run_track("-C", str(stray), "init", "2026-12-27_野需求")
+        self.assertEqual(out.returncode, 1, out.stderr)
+        self.assert_cjk_stderr(out)
+
     # ---------- issue-track ----------
 
     def test_issue_track_high_water_mark_add_resolve_and_validation(self):

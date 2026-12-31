@@ -142,14 +142,14 @@ Expected: PASS——两轮 build 通过（重建＋零漂移）；三个套件 0
 - Consumes: Task 2 的 worktree-open 场景造仓方式（测试里直接 `git worktree add` 亦可）。
 - Produces（Task 6/9 消费）：`requirement-track [-C DIR] init <夹名>` 与 `requirement-track [-C DIR] <定位> <事件>`；`-C DIR` 先 `cd DIR` 再解析，目录不存在退出 1；按 ID 定位扫描的是 `-C` 目标仓的 `docs/mortise/`。
 
-- [ ] **Step 1: 写失败用例。** 在 `test_ledgers_and_board.py` 的 requirement-track 区块加：临时仓里 `git worktree add` 出一个 worktree；`run_track("-C", str(wt), "init", <夹名>)` 成功且卡片落在 `<wt>/docs/mortise/<夹名>/README.md`；`run_track("-C", str(wt), "<14位ID>", "梳理开始")` 按 ID 命中并翻状态；断言主目录 `docs/mortise/` 下没有该夹；用现有能力加载助手分别以主目录与 worktree 目录为 cwd 解析需求看板数据——主目录视角不含该卡、worktree 视角含（验收 6 的看板口径）；`run_track("-C", "<不存在的目录>", "init", …)` 退出 1。
-- [ ] **Step 2: 跑一遍，确认它失败。**
+- [x] **Step 1: 写失败用例。** 在 `test_ledgers_and_board.py` 的 requirement-track 区块加：临时仓里 `git worktree add` 出一个 worktree；`run_track("-C", str(wt), "init", <夹名>)` 成功且卡片落在 `<wt>/docs/mortise/<夹名>/README.md`；`run_track("-C", str(wt), "<14位ID>", "梳理开始")` 按 ID 命中并翻状态；断言主目录 `docs/mortise/` 下没有该夹；用现有能力加载助手分别以主目录与 worktree 目录为 cwd 解析需求看板数据——主目录视角不含该卡、worktree 视角含（验收 6 的看板口径）；`run_track("-C", "<不存在的目录>", "init", …)` 退出 1。
+- [x] **Step 2: 跑一遍，确认它失败。**
 
 Run: `python3 -m unittest discover -s tests -p "test_ledgers_and_board.py" -v`
 Expected: FAIL——`-C` 被当未知参数拒绝（usage 退出 1）。
 
-- [ ] **Step 3: 实现 `-C DIR`。** `main()` 入口处在事件分派之前处理：`[[ ${1:-} == -C ]]` 时要求第二个参数存在且是目录（缺失 → `usage; exit 1`；不存在 → `die`，退出 1），`cd "$2" && shift 2` 后走原有分派（`$#` 判断逻辑不变）。`init` 的「须在仓库根运行」检查不用改——`cd` 进 worktree 根后 `pwd -P` 就是它自己的 toplevel。头部注释的用法块与 `usage()` 两行各补 `[-C DIR]` 形态与一句说明（先 cd 再解析；init 与按 ID 定位借此指向 worktree）。
-- [ ] **Step 4: 运行验证并确认通过。**
+- [x] **Step 3: 实现 `-C DIR`。** `main()` 入口处在事件分派之前处理：`[[ ${1:-} == -C ]]` 时要求第二个参数存在且是目录（缺失 → `usage; exit 1`；不存在 → `die`，退出 1），`cd "$2" && shift 2` 后走原有分派（`$#` 判断逻辑不变）。`init` 的「须在仓库根运行」检查不用改——`cd` 进 worktree 根后 `pwd -P` 就是它自己的 toplevel。头部注释的用法块与 `usage()` 两行各补 `[-C DIR]` 形态与一句说明（先 cd 再解析；init 与按 ID 定位借此指向 worktree）。
+- [x] **Step 4: 运行验证并确认通过。**
 
 Run: `python3 scripts/build.py && python3 -m unittest discover -s tests -p "test_ledgers_and_board.py" -v`
 Expected: PASS——新用例全绿，既有台账/看板用例零回归。
