@@ -237,28 +237,28 @@ Expected: PASS——README 全部锚点与计数断言绿。
 **Interfaces:**
 - Consumes: 前 8 个任务的全部产物。
 
-- [ ] **Step 1: 一键全绿。**
+- [x] **Step 1: 一键全绿。**
 
 Run: `bash tests/run-all.sh`
 Expected: 退出 0，stdout 末行含 `ALL GREEN`。
 
-- [ ] **Step 2: 验收 1 的 seats 口径。**
+- [x] **Step 2: 验收 1 的 seats 口径。**
 
 Run: `git diff --stat -- seats/orca/`
 Expected: 改动只出现在 `seats/orca/coordinator/` 下（其余八包字节不变）。
 
-- [ ] **Step 3: 验收 2 红线重扫。**
+- [x] **Step 3: 验收 2 红线重扫。**
 
 Run: `grep -rlE 'worktree|Worktree' seats/orca --exclude-dir=coordinator; echo "exit1=$?"; grep -rlE 'EnterWorktree|WorktreeCreate|using-git-worktrees|\.worktrees' src seats; echo "exit2=$?"`
 Expected: 两条 grep 均无输出（exit 码 1）。
 
-- [ ] **Step 4: 验收 3 建档先问（生成物口径）。**
+- [x] **Step 4: 验收 3 建档先问（生成物口径）。**
 
 Run: `grep -n '先问\|dry-run' seats/orca/coordinator/.agents/skills/tracking-requirements/SKILL.md | head -5`
 Expected: 问询与 `--dry-run` 字样出现在「建档——新需求开场的第一动作」行号之前。
 
-- [ ] **Step 5: 验收 4/5 真机脚本循环（临时仓，跑完即删）。** 在 `mktemp -d` 下建临时 git 仓并提交一笔，依次：`bash <src>/orchestrating-plans/scripts/worktree-open -C <仓> 2099-01-01_试做 --dry-run`（断言不建目录）→ 去掉 `--dry-run` 重跑（断言目录 `<父>/<仓库名>-worktrees/2099-01-01_试做` 与分支 `req/2099-01-01_试做`）→ `bash <src>/tracking-requirements/scripts/requirement-track -C <worktree目录> init 2099-01-01_试做`（断言成功且主目录无该夹）→ 进 worktree 提交一笔 → 回主目录合并 → `worktree-close -C <主目录> <目录> --delete-branch`（断言目录与分支都消失）。判据 5 的拒绝/撞名场景已由 Task 2/3 场景组覆盖，此处不重复。
-- [ ] **Step 6: 验收 7 README 守卫。**
+- [x] **Step 5: 验收 4/5 真机脚本循环（临时仓，跑完即删）。** 在 `mktemp -d` 下建临时 git 仓并提交一笔，依次：`bash <src>/orchestrating-plans/scripts/worktree-open -C <仓> 2099-01-01_试做 --dry-run`（断言不建目录）→ 去掉 `--dry-run` 重跑（断言目录 `<父>/<仓库名>-worktrees/2099-01-01_试做` 与分支 `req/2099-01-01_试做`）→ `bash <src>/tracking-requirements/scripts/requirement-track -C <worktree目录> init 2099-01-01_试做`（断言成功且主目录无该夹）→ 进 worktree 提交一笔 → 回主目录合并 → `worktree-close -C <主目录> <目录> --delete-branch`（断言目录与分支都消失）。判据 5 的拒绝/撞名场景已由 Task 2/3 场景组覆盖，此处不重复。
+- [x] **Step 6: 验收 7 README 守卫。**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py" -v`
 Expected: 全过。验收 6（看板口径）与验收 8（真机接单）分别由 Task 5 用例与业主下次真实接单承载，不在本任务重复。
