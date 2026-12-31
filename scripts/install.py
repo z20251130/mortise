@@ -16,6 +16,11 @@
   或失败不写也不删；读取方只有更新器 ``scripts/update.py``）。
 - ``repo add`` 成功判定按统一规则：退出码 0 且（输出无法解析为 JSON，或顶层
   ``ok`` 不为字面 ``false``）。
+- 阶段 3 按名单岗位四档判定（spec 方案 5）：① 名字精确等于
+  ``BOT_NAME_PREFIX + 岗位中文名`` → 既有三档判定，同名精确命中 ≥2 另记重名；
+  ② 去首尾空白后等于岗位中文名且 specialty 带岗位签名 → 「旧名待改名」只提示；
+  ③ 名字匹配拼写护栏正则 → 「名字拼写不符」只提示；④ 其余照旧出卡。
+  新档不出卡、不计已建、不影响退出码；重名在汇总追加提醒段。
 
 退出码：``0`` 全部阶段完成；``1`` 失败（orca 调用失败、构建失败、清单缺失或
 损坏）；``2`` 部分完成（构建与登记已做，出卡阶段因不在 Bot 聊天里而跳过，
@@ -55,6 +60,13 @@ STATUS_CHARTER_UNVERIFIABLE = "已建·章程无法核对"
 STATUS_OFFERED_NOW = "本次出卡"
 STATUS_WILL_OFFER = "将出卡"
 STATUS_PENDING = "待出卡"
+STATUS_LEGACY_RENAME = "旧名待改名"
+STATUS_MISSPELLED_NAME = "名字拼写不符"
+
+# Bot 名统一前缀（需求 20261231115020，单一真源）：与 build.py 同名常量逐字
+# 相等，由测试锁定；manifest name = BOT_NAME_PREFIX + zhName，阶段 3 去前缀
+# 得岗位中文名再判四档。
+BOT_NAME_PREFIX = "Mortise·"
 
 # 「下一步」话术（逐字照 spec 详细设计 3）：「章程过期」句与更新器「要你动手」
 # 类别 1 逐字同源（更新器在句前加「<岗位名> Bot：」，两处共用这一句）。
@@ -70,6 +82,40 @@ CHARTER_TOOLONG_NEXT_STEP = (
     "（章程本体在 SOUL.md 与岗位技能里，照常生效）"
 )
 CHARTER_EMPTY_NEXT_STEP = "已建但未读到章程（specialty 为空），暂无法核对"
+
+# 「旧名待改名」「名字拼写不符」「重名」话术（spec 方案 5：每条说清要做什么、
+# 为什么、什么不受影响、兜底）。占位符：{correct} 正确 Bot 名；{name} 重名
+# Bot 名；{count} 重名条数。scripts/update.py 存逐字同源副本（Task 5 消费），
+# 由测试锁相等。
+RENAME_NEXT_STEP = (
+    "旧名待改名：这个 Bot 是 Mortise 的岗位 Bot（负责内容带岗位签名），"
+    "但名字还是不带前缀的旧名，列表里认不出、按名派活也找不到；"
+    "请在 Orca 界面把它改名为「{correct}」（间隔号 U+00B7，首尾不带空格）；"
+    "改名只是换名字：聊天记录、记忆、关联项目都原样保留；"
+    "若界面改不了名也不影响使用——派活时按负责内容里的岗位签名仍能认出它"
+)
+RENAME_STALE_NEXT_STEP = (
+    "旧名待改名：这个 Bot 是 Mortise 的岗位 Bot（负责内容带岗位签名），"
+    "但名字还是不带前缀的旧名，且负责内容是旧版句子；"
+    "请在 Orca 界面把它改名为「{correct}」（间隔号 U+00B7，首尾不带空格）；"
+    "改名只是换名字：聊天记录、记忆、关联项目都原样保留，旧版负责内容照常生效"
+    "（章程本体在 SOUL.md 与岗位技能里）；"
+    "若界面改不了名也不影响使用——派活时按负责内容里的岗位签名仍能认出它"
+)
+MISSPELLED_NAME_NEXT_STEP = (
+    "名字拼写不符：这个 Bot 的名字与「{correct}」不一致"
+    "（大小写、间隔号或空格敲偏了），按名派活会找不到；"
+    "请在 Orca 界面把它改名为完全一致的「{correct}」（间隔号 U+00B7，首尾不带空格）；"
+    "改名只是换名字：聊天记录、记忆、关联项目都原样保留；"
+    "若界面改不了名也不影响使用——派活时按负责内容里的岗位签名仍能认出它"
+)
+DUPLICATE_NAME_NOTICE = (
+    "重名：叫「{name}」的 Bot 有 {count} 个，按名派活只取列表第一个，命中谁不确定；"
+    "请在 Orca 界面删到只剩一个；留下的 Bot 照常工作，"
+    "它的聊天记录、记忆、关联项目与章程都不受影响；"
+    "一时不删也不影响使用，只是派活可能命中同名里的另一个；"
+    "删除多余的会丢被删 Bot 的聊天记录与记忆，关联项目要重新设置"
+)
 
 # 应用截断规则 app120(t) 的空白折叠范围：JS \s 与 U+0085（U+FEFF 已在第①步去掉）。
 _APP120_WHITESPACE = re.compile(
@@ -111,6 +157,10 @@ class InstallContext:
         self.stale_charters: list[str] = []
         self.unverifiable_charters: list[dict] = []
         self.unverifiable_reasons: dict[str, str] = {}
+        self.legacy_named: list[dict] = []
+        self.misspelled_names: list[dict] = []
+        self.duplicates: list[dict] = []
+        self.legacy_stale: dict[str, bool] = {}
         self.pending: list[str] = []
         self.stale_registrations: list[str] = []
         self.elsewhere_registrations: list[str] = []
@@ -305,8 +355,68 @@ def app120(text: object) -> str:
     return text
 
 
+def has_mortise_signature(specialty: object, zh_name: str) -> bool:
+    """Mortise 岗位签名（spec 方案 5，全文唯一）：specialty 为 str、含
+    「你是**<zh_name>**岗位」且含 using-mortise。认自己人靠它，不靠逐字相等。"""
+    return (
+        isinstance(specialty, str)
+        and f"你是**{zh_name}**岗位" in specialty
+        and "using-mortise" in specialty
+    )
+
+
+def _misspelled_name_pattern(zh_name: str) -> "re.Pattern[str]":
+    """第③档拼写护栏（spec 边界表钉死的正则）：mortise 前缀忽略大小写、
+    间隔号敲偏（•・‧…）、漏符号、多敲空格都命中；re.escape 防中文名
+    自带空格/元字符（如「UX 设计师」）被当模式误配。"""
+    return re.compile(
+        r"^\s*mortise\s*\W{0,1}\s*" + re.escape(zh_name) + r"\s*$",
+        re.IGNORECASE,
+    )
+
+
+def _scan_four_tier_hits(
+    bots: list, full_name: str, zh_name: str
+) -> tuple[int, dict | None, dict | None]:
+    """按 ``bot list`` 顺序扫描四档命中（spec 方案 5）：返回（精确命中条数，
+    首个旧名带签名 Bot，首个拼写变体 Bot）；每档各取首条命中。"""
+    pattern = _misspelled_name_pattern(zh_name)
+    exact_count = 0
+    legacy_bot: dict | None = None
+    misspelled_bot: dict | None = None
+    for bot in bots:
+        if not (isinstance(bot, dict) and isinstance(bot.get("name"), str)):
+            continue
+        bot_name = bot["name"]
+        if bot_name == full_name:
+            exact_count += 1
+        elif bot_name.strip() == zh_name and has_mortise_signature(
+            bot.get("specialty"), zh_name
+        ):
+            if legacy_bot is None:
+                legacy_bot = bot
+        elif pattern.match(bot_name):
+            if misspelled_bot is None:
+                misspelled_bot = bot
+    return exact_count, legacy_bot, misspelled_bot
+
+
 def phase_offer(ctx: InstallContext) -> None:
-    """阶段 3 出卡：bot list 比对 name/specialty；不在 Bot 聊天则跳过并提示。"""
+    """阶段 3 出卡：去前缀后按名单岗位四档判定；不在 Bot 聊天则跳过并提示。"""
+    # 去前缀硬边界（spec 边界表）：清单名不以 BOT_NAME_PREFIX 开头或剥后为空
+    # → 阶段 3 InstallError。
+    zh_names: dict[str, str] = {}
+    for role in ctx.roles:
+        name = role["name"]
+        zh = name[len(BOT_NAME_PREFIX):] if name.startswith(BOT_NAME_PREFIX) else ""
+        if not zh:
+            raise InstallError(
+                "offer",
+                None,
+                f"清单 Bot 名「{name}」不是「{BOT_NAME_PREFIX}+岗位中文名」形态，"
+                "请重跑构建后再安装",
+            )
+        zh_names[role["id"]] = zh
     argv = [ctx.orca_cmd, "bot", "list", "--json"]
     code, out, err = _run_capture(argv, ORCA_TIMEOUT)
     if not _orca_success(code, out):
@@ -321,14 +431,39 @@ def phase_offer(ctx: InstallContext) -> None:
     specialty_by_name: dict[str, object] = {}
     for bot in bots:
         if isinstance(bot, dict) and isinstance(bot.get("name"), str):
-            specialty_by_name[bot["name"]] = bot.get("specialty")
+            # 同名 Bot 按 bot list 顺序首条优先（spec 方案 5），不再后者覆盖。
+            specialty_by_name.setdefault(bot["name"], bot.get("specialty"))
 
     rejection_hit = False
     for role in ctx.roles:
         rid, name, purpose = role["id"], role["name"], role["purpose"]
-        if name in specialty_by_name:
+        exact_count, legacy_bot, misspelled_bot = _scan_four_tier_hits(
+            bots, name, zh_names[rid]
+        )
+
+        # 第②/③档记录与逐档行提示：与第①档相互独立（每档各取首条、每岗位
+        # 每档至多记一条）——精确名已建而存量旧名/拼写变体仍在时照记照提示，
+        # 提醒业主处理存量 Bot。
+        if legacy_bot is not None:
+            stale = app120(legacy_bot.get("specialty")) != app120(purpose)
+            ctx.legacy_stale[rid] = stale
+            ctx.legacy_named.append(
+                {"id": rid, "name": legacy_bot["name"], "charterStale": stale}
+            )
+            if ctx.dry_run:
+                ctx.say(f"跳过出卡：{legacy_bot['name']}（旧名待改名）")
+        if misspelled_bot is not None:
+            ctx.misspelled_names.append({"id": rid, "name": misspelled_bot["name"]})
+            if ctx.dry_run:
+                ctx.say(f"跳过出卡：{misspelled_bot['name']}（名字拼写不符）")
+
+        # ① 精确等于前缀+岗位中文名（不 strip）：三档判定不变；同名精确
+        #    命中 ≥2 另记重名（新旧同在也按本档算已建）。
+        if exact_count:
             ctx.already_built.append(rid)
-            specialty_norm = app120(specialty_by_name[name])
+            if exact_count >= 2:
+                ctx.duplicates.append({"id": rid, "name": name, "count": exact_count})
+            specialty_norm = app120(specialty_by_name.get(name))
             purpose_norm = app120(purpose)
             if not specialty_norm:
                 # specialty 缺失或归一化后为空 → 无法核对（empty）；话术不变。
@@ -356,6 +491,14 @@ def phase_offer(ctx: InstallContext) -> None:
                 if ctx.dry_run:
                     ctx.say(f"跳过出卡：{name}（已建，章程过期）")
             continue
+        # ②③ 的记录与逐档行提示已在上面完成；此处仅按档序定状态与话术。
+        if legacy_bot is not None:
+            ctx.offer_status[rid] = STATUS_LEGACY_RENAME
+            continue
+        if misspelled_bot is not None:
+            ctx.offer_status[rid] = STATUS_MISSPELLED_NAME
+            continue
+        # ④ 其余照旧：出卡流程不变（旧名无签名视为别人的 Bot）。
         if rejection_hit or not ctx.in_bot_chat:
             ctx.pending.append(rid)
             ctx.offer_status[rid] = STATUS_PENDING
@@ -425,6 +568,12 @@ def _next_step(ctx: InstallContext, role: dict) -> str:
         if ctx.unverifiable_reasons.get(rid) == "tooLong":
             return CHARTER_TOOLONG_NEXT_STEP
         return CHARTER_EMPTY_NEXT_STEP
+    if status == STATUS_LEGACY_RENAME:
+        if ctx.legacy_stale.get(rid):
+            return RENAME_STALE_NEXT_STEP.format(correct=name)
+        return RENAME_NEXT_STEP.format(correct=name)
+    if status == STATUS_MISSPELLED_NAME:
+        return MISSPELLED_NAME_NEXT_STEP.format(correct=name)
     if status == STATUS_PENDING:
         return f"在任一 Orca Bot 的聊天里让 Bot 运行：{install_cmd}"
     return "—"
@@ -502,6 +651,14 @@ def summarize(ctx: InstallContext) -> None:
         ctx.say("旧位置登记（指向其他目录下的 Mortise，请手动移除）：")
         for path in ctx.elsewhere_registrations:
             ctx.say(f"  {path}")
+    if ctx.duplicates:
+        ctx.say("")
+        ctx.say("重名提醒（同名 Bot 会让按名派活命中不确定，请在 Orca 界面删到只剩一个）：")
+        for dup in ctx.duplicates:
+            ctx.say(
+                "  "
+                + DUPLICATE_NAME_NOTICE.format(name=dup["name"], count=dup["count"])
+            )
 
 
 def _print_failure_summary(ctx: InstallContext) -> None:
@@ -584,6 +741,9 @@ def main(argv: list[str] | None = None) -> int:
             "alreadyBuilt": ctx.already_built,
             "staleCharters": ctx.stale_charters,
             "unverifiableCharters": ctx.unverifiable_charters,
+            "legacyNamed": ctx.legacy_named,
+            "misspelledNames": ctx.misspelled_names,
+            "duplicates": ctx.duplicates,
             "pendingOffers": ctx.pending,
             "staleRegistrations": ctx.stale_registrations,
             "elsewhereRegistrations": ctx.elsewhere_registrations,

@@ -122,22 +122,22 @@ Expected: 全部 PASS
 - Consumes: manifest `name == BOT_NAME_PREFIX + zhName`（Task 1）。
 - Produces: `has_mortise_signature(specialty, zh_name) -> bool`（specialty 为 str、含 `你是**{zh_name}**岗位` 且含 `using-mortise`）；JSON 新键 `legacyNamed: [{id, name, charterStale}]`、`misspelledNames: [{id, name}]`、`duplicates: [{id, name, count}]`，无则 `[]`；状态字面值「旧名待改名」「名字拼写不符」；四个话术模块级常量 `RENAME_NEXT_STEP`（旧名、章程一致）、`RENAME_STALE_NEXT_STEP`（旧名、章程是旧句）、`MISSPELLED_NAME_NEXT_STEP`（拼写不符）、`DUPLICATE_NAME_NOTICE`（重名）——Task 5 逐字复用，两文件各存一份、测试锁相等。
 
-- [ ] **Step 1: 写失败测试**——
+- [x] **Step 1: 写失败测试**——
   - 常量一致：importlib 载入 `build.py` 与 `install.py`，断言 `BOT_NAME_PREFIX` 相等。
   - 夹具：`MANIFEST` 与 `bots_fixture` 名称改为用同一常量前缀拼装；既有各场景（三档判定、待出卡、拒绝、长短章程、空白归一化）语义不变地迁移。
   - 验收 2 各形态逐一成测（`--dry-run --json`）：带标识名在（已建/章程过期/无法核对三档不变）；旧名带签名（待改名；统筹官旧句夹具——带签名、与 purpose 归一化后不等——`charterStale=true`）；旧名无签名（出卡）；拼写变体 `Mortise•统筹官`、`mortise· 统筹官`、`Mortise・UX 设计师`（不出卡、提示正确写法）与 `Mortise··统筹官`、`Mortise·UX设计师`（落出卡）；新旧同在（已建）；各档重名（取首条、`count` 对）；重名首条 specialty 空（无法核对 + 重名，不出卡）；仅新档时普通终端退出码 0；JSON 三键形态与缺省 `[]`。
   - dry-run 逐档行提示与汇总重名提醒段；`_write_baseline` 与既有键零变化。
-- [ ] **Step 2: 跑一遍确认失败**
+- [x] **Step 2: 跑一遍确认失败**
 
 Run: `python3 -m unittest tests.test_install -v`
 Expected: 新场景 FAIL、迁移后既有场景仍 PASS
 
-- [ ] **Step 3: 实现**——
+- [x] **Step 3: 实现**——
   - 常量与去前缀：清单名不以 `BOT_NAME_PREFIX` 开头或剥后为空 → 阶段 3 `InstallError`。
   - `specialty_by_name` 首条优先（现后者覆盖）。
   - 阶段 3 每岗位按序判四档，每档按 `bot list` 顺序取第一条命中，每岗位每档至多记一条：① 精确 == 前缀+X（不 strip）→ 现有三档判定不变，同名精确命中 ≥2 另记 `duplicates`；② `name.strip() == X` 且带签名 → 「旧名待改名」，不计已建、不出卡、退出码不受影响，`charterStale = app120(specialty) != app120(purpose)`；③ `re.match(r"^\s*mortise\s*\W{0,1}\s*" + re.escape(X) + r"\s*$", name, re.IGNORECASE)` → 「名字拼写不符」，不出卡；④ 否则现有出卡流程不变（新旧同在按①算已建）。
   - 话术四条常量：每条说清要做什么、为什么、什么不受影响（聊天、记忆、关联项目）、兜底（界面改不了名也不影响使用）；拼写不符句给正确写法 `Mortise·X`，重名句给条数。dry-run 与汇总表入新状态；`duplicates` 非空时汇总追加重名提醒段（样式同过期登记段）。
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 -m unittest tests.test_install -v`
 Expected: 全部 PASS

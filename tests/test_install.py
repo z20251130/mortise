@@ -10,6 +10,7 @@ runs as a subprocess with a scrubbed environment, so exit codes, stdout/stderr
 and the ``--json`` contract are asserted end to end.
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -19,8 +20,19 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = MORTISE_ROOT / "scripts" / "install.py"
+
+# Task 1 已落接口：前缀真源是 build.py 的 BOT_NAME_PREFIX；夹具 Bot 名与期望值
+# 都用它拼装，install.py 侧同名常量与它相等由本文件常量一致性测试锁定。
+_build_spec = importlib.util.spec_from_file_location(
+    "mortise_build_for_install", MORTISE_ROOT / "scripts" / "build.py"
+)
+BUILD_MODULE = importlib.util.module_from_spec(_build_spec)
+_build_spec.loader.exec_module(BUILD_MODULE)
+BOT_NAME_PREFIX = BUILD_MODULE.BOT_NAME_PREFIX
 
 ROLE_IDS = (
     "coordinator",
@@ -59,7 +71,7 @@ MANIFEST = {
     "roles": [
         {
             "id": rid,
-            "name": ROLE_NAMES[rid],
+            "name": BOT_NAME_PREFIX + ROLE_NAMES[rid],
             "purpose": ROLE_PURPOSES[rid],
             "path": f"seats/orca/{rid}",
         }
@@ -90,6 +102,13 @@ LONG_PURPOSE = (
     "统筹官面向人类统筹：接单建档、派单送审、组织先审后提闭环，"
     "过审后受控执行 Git 提交与分支收尾，管理需求卡与问题账本，"
     "跨仓任务按任务隔离会话派发并在验收后交付，遇到范围外需求先停下报备，绝不越权改动。"
+)
+
+# 统筹官旧句夹具（spec 方案 5：本机实证的存量形态——旧句、带岗位签名、
+# 与现行章程归一化后不等）：含「你是**统筹官**岗位」与 using-mortise。
+OLD_COORDINATOR_CHARTER = (
+    "你是**统筹官**岗位。开始任何回应或行动之前，先调用 `using-mortise` 技能读岗位章程；"
+    "你统筹全机器：接单建档、派单送审，过审后受控执行 Git 提交与收尾。"
 )
 
 # 归一化夹具：清单 purpose 带连续空格与 U+3000，specialty 是其归一化形并带首尾空白。
@@ -259,7 +278,7 @@ def bots_fixture(overrides=None):
     overrides = overrides or {}
     entries = []
     for rid in ROLE_IDS:
-        entry = {"name": ROLE_NAMES[rid], "specialty": ROLE_PURPOSES[rid]}
+        entry = {"name": BOT_NAME_PREFIX + ROLE_NAMES[rid], "specialty": ROLE_PURPOSES[rid]}
         entry.update(overrides.get(rid, {}))
         entries.append(entry)
     return entries
@@ -418,7 +437,7 @@ class InstallerScenarioTests(InstallTestCase):
                 creates[i],
                 [
                     "bot", "create", "--offer",
-                    "--name", ROLE_NAMES[rid],
+                    "--name", BOT_NAME_PREFIX + ROLE_NAMES[rid],
                     "--purpose", ROLE_PURPOSES[rid],
                     "--json",
                 ],
@@ -455,13 +474,13 @@ class InstallerScenarioTests(InstallTestCase):
     # ③ 补装（登记 9、Bot 8）→ 恰 1 次 bot create
     def test_backfill_issues_exactly_one_card(self):
         root = self.make_fixture()
-        bots = [b for b in bots_fixture() if b["name"] != "UX 设计师"]
+        bots = [b for b in bots_fixture() if b["name"] != BOT_NAME_PREFIX + "UX 设计师"]
         self.make_stub(repos=repo_paths(root), bots=bots)
         proc = self.run_install([], in_chat=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         creates = self.bot_create_calls()
         self.assertEqual(len(creates), 1, str(creates))
-        self.assertIn("UX 设计师", creates[0])
+        self.assertIn(BOT_NAME_PREFIX + "UX 设计师", creates[0])
         self.assertIn(ROLE_PURPOSES["ux-designer"], creates[0])
         self.assertEqual(self.repo_add_calls(), [])
 
@@ -515,7 +534,7 @@ class InstallerScenarioTests(InstallTestCase):
                 creates[i],
                 [
                     "bot", "create", "--offer",
-                    "--name", ROLE_NAMES[rid],
+                    "--name", BOT_NAME_PREFIX + ROLE_NAMES[rid],
                     "--purpose", ROLE_PURPOSES[rid],
                     "--agent", "codex",
                     "--json",
@@ -616,7 +635,9 @@ class InstallerScenarioTests(InstallTestCase):
         self.make_stub(repos=repo_paths(root), bots=bots)
         proc = self.run_install([], in_chat=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("统筹官（coordinator） | 已登记 | 已建 | —", proc.stdout)
+        self.assertIn(
+            f"{BOT_NAME_PREFIX}统筹官（coordinator） | 已登记 | 已建 | —", proc.stdout
+        )
         self.assertNotIn("已建·章程过期", proc.stdout)
         self.assertNotIn("已建·章程无法核对", proc.stdout)
         self.assertEqual(self.repo_add_calls(), [])
@@ -704,7 +725,9 @@ class InstallerScenarioTests(InstallTestCase):
         self.make_stub(repos=repo_paths(root), bots=bots)
         proc = self.run_install([], in_chat=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("需求梳理师（analyst） | 已登记 | 已建 | —", proc.stdout)
+        self.assertIn(
+            f"{BOT_NAME_PREFIX}需求梳理师（analyst） | 已登记 | 已建 | —", proc.stdout
+        )
         self.assertNotIn("已建·章程过期", proc.stdout)
         self.assertNotIn("已建·章程无法核对", proc.stdout)
         self.assertEqual(self.repo_add_calls(), [])
@@ -860,7 +883,7 @@ class InstallerBaselineTests(InstallTestCase):
         self.assertEqual(parsed["commit"], FULL_COMMIT)
         self.assertEqual(
             parsed["roles"],
-            [{"id": rid, "name": ROLE_NAMES[rid]} for rid in ROLE_IDS],
+            [{"id": rid, "name": BOT_NAME_PREFIX + ROLE_NAMES[rid]} for rid in ROLE_IDS],
         )
         self.assertEqual(parsed["root"], os.path.realpath(str(root)))
         installed_at = datetime.fromisoformat(parsed["installedAt"])
@@ -914,7 +937,7 @@ class InstallerBaselineTests(InstallTestCase):
         self.assertIsNone(parsed["commit"])
         self.assertEqual(
             parsed["roles"],
-            [{"id": rid, "name": ROLE_NAMES[rid]} for rid in ROLE_IDS],
+            [{"id": rid, "name": BOT_NAME_PREFIX + ROLE_NAMES[rid]} for rid in ROLE_IDS],
         )
 
     # ⑥ 旧位置登记：repo list 含 /elsewhere/mortise/seats/orca/analyst →
@@ -972,6 +995,331 @@ class InstallerBaselineTests(InstallTestCase):
         )
         self.assertIn("旧位置登记（指向其他目录下的 Mortise，请手动移除）：", plain.stdout)
         self.assertIn(f"  {elsewhere}", plain.stdout)
+
+
+class InstallerFourTierTests(InstallTestCase):
+    """Task 4 四档判定（spec 方案 5）：旧名待改名、名字拼写不符、重名——
+    只提示不出卡、不计已建、退出码不变；JSON 三键形态与缺省 []。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        spec = importlib.util.spec_from_file_location(
+            "mortise_install_for_install", INSTALLER
+        )
+        cls.install = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.install)
+
+    # ---- 常量一致与 Produces 接口 ----
+
+    def test_bot_name_prefix_constant_matches_build_module(self):
+        self.assertEqual(
+            getattr(self.install, "BOT_NAME_PREFIX", None),
+            BUILD_MODULE.BOT_NAME_PREFIX,
+        )
+
+    def test_has_mortise_signature_requires_role_sentence_and_skill_word(self):
+        has = self.install.has_mortise_signature
+        self.assertTrue(has(charter("架构师"), "架构师"))
+        self.assertTrue(has("前后噪音 " + charter("统筹官") + " 噪音", "统筹官"))
+        self.assertFalse(has(charter("架构师"), "统筹官"))  # 岗位句不匹配
+        self.assertFalse(has("你是**统筹官**岗位。但不带技能词。", "统筹官"))  # 缺 using-mortise
+        self.assertFalse(has(None, "统筹官"))
+        self.assertFalse(has(123, "统筹官"))
+        self.assertFalse(has("", "统筹官"))
+
+    # ---- 第①档：带标识名在，三档判定不变，新键缺省 [] ----
+
+    def test_exact_prefixed_names_keep_three_tiers_and_new_keys_default_empty(self):
+        root = self.make_fixture()
+        self.make_stub(repos=repo_paths(root), bots=bots_fixture())
+        # plain dry-run：逐档行提示（--json 模式下 say 不打印普通行）。
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertEqual(plain.stdout.count("（已建）"), 9, plain.stdout)
+        self.assertNotIn("旧名待改名", plain.stdout)
+        self.assertNotIn("名字拼写不符", plain.stdout)
+        self.assertNotIn("重名提醒", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["alreadyBuilt"], list(ROLE_IDS))
+        self.assertEqual(doc["legacyNamed"], [])
+        self.assertEqual(doc["misspelledNames"], [])
+        self.assertEqual(doc["duplicates"], [])
+
+    # ---- 第②档：旧名带签名 → 旧名待改名 ----
+
+    def test_legacy_name_with_fresh_charter_pends_rename_and_never_cards(self):
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={"coordinator": {
+            "name": "统筹官",
+            "specialty": ROLE_PURPOSES["coordinator"],
+        }})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn("跳过出卡：统筹官（旧名待改名）", plain.stdout)
+        # 话术四件事：改名去哪改（正确写法）、为什么、什么不受影响、兜底
+        for needle in (
+            f"「{BOT_NAME_PREFIX}统筹官」",
+            "聊天记录",
+            "记忆",
+            "关联项目",
+            "界面改不了名",
+            "不影响使用",
+        ):
+            self.assertIn(needle, plain.stdout)
+        self.assertNotIn("旧版", plain.stdout)  # 章程一致不触发旧句话术
+        self.assertNotIn("[将出卡]", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(
+            doc["legacyNamed"],
+            [{"id": "coordinator", "name": "统筹官", "charterStale": False}],
+        )
+        self.assertNotIn("coordinator", doc["alreadyBuilt"])
+        self.assertEqual(doc["offered"], [])
+        self.assertEqual(doc["misspelledNames"], [])
+        self.assertEqual(doc["duplicates"], [])
+
+    def test_legacy_name_with_old_charter_marks_charter_stale(self):
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={"coordinator": {
+            "name": "统筹官",
+            "specialty": OLD_COORDINATOR_CHARTER,
+        }})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn("跳过出卡：统筹官（旧名待改名）", plain.stdout)
+        for needle in (f"「{BOT_NAME_PREFIX}统筹官」", "旧版"):
+            self.assertIn(needle, plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(
+            doc["legacyNamed"],
+            [{"id": "coordinator", "name": "统筹官", "charterStale": True}],
+        )
+        self.assertNotIn("coordinator", doc["alreadyBuilt"])
+
+    def test_legacy_name_without_signature_still_issues_card(self):
+        # 旧名无签名（含 specialty 为空）→ 视为别人的 Bot，落第④档出卡。
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={"analyst": {
+            "name": "需求梳理师",
+            "specialty": "业主自建的梳理助手，负责整理会议纪要",
+        }})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        creates = self.bot_create_calls()
+        self.assertEqual(len(creates), 1, str(creates))
+        self.assertIn(BOT_NAME_PREFIX + "需求梳理师", creates[0])
+        doc = self.json_out(proc)
+        self.assertEqual(doc["legacyNamed"], [])
+        self.assertEqual(doc["misspelledNames"], [])
+        self.assertEqual(doc["offered"], ["analyst"])
+
+    # ---- 第③档：拼写变体只提示，近似形态落出卡 ----
+
+    def test_misspelled_variants_prompt_correct_name_and_never_card(self):
+        root = self.make_fixture()
+        variants = {
+            "coordinator": "Mortise•统筹官",
+            "analyst": "mortise· 需求梳理师",
+            "ux-designer": "Mortise・UX 设计师",
+        }
+        bots = bots_fixture(
+            overrides={rid: {"name": variant} for rid, variant in variants.items()}
+        )
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        for rid in variants:
+            self.assertIn(
+                f"跳过出卡：{variants[rid]}（名字拼写不符）", plain.stdout
+            )
+            # 提示正确写法 Mortise·X
+            self.assertIn(f"「{BOT_NAME_PREFIX}{ROLE_NAMES[rid]}」", plain.stdout)
+        for needle in ("聊天记录", "记忆", "关联项目", "界面改不了名"):
+            self.assertIn(needle, plain.stdout)
+        self.assertNotIn("[将出卡]", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(
+            doc["misspelledNames"],
+            [
+                {"id": "coordinator", "name": "Mortise•统筹官"},
+                {"id": "analyst", "name": "mortise· 需求梳理师"},
+                {"id": "ux-designer", "name": "Mortise・UX 设计师"},
+            ],
+        )
+        self.assertEqual(doc["legacyNamed"], [])
+        self.assertEqual(doc["duplicates"], [])
+        self.assertEqual(doc["offered"], [])
+        for rid in variants:
+            self.assertNotIn(rid, doc["alreadyBuilt"])
+
+    def test_misspelled_lookalikes_do_not_match_and_fall_to_card(self):
+        # 双分隔符、漏内部空格不命中第③档（Review Focus 钉死）→ 出卡。
+        root = self.make_fixture()
+        variants = {"coordinator": "Mortise··统筹官", "ux-designer": "Mortise·UX设计师"}
+        bots = bots_fixture(
+            overrides={rid: {"name": variant} for rid, variant in variants.items()}
+        )
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn("[将出卡] " + BOT_NAME_PREFIX + "统筹官", plain.stdout)
+        self.assertIn("[将出卡] " + BOT_NAME_PREFIX + "UX 设计师", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["misspelledNames"], [])
+        self.assertEqual(doc["offered"], ["coordinator", "ux-designer"])
+
+    # ---- 新旧同在：按第①档算已建，旧名仍记入 legacyNamed ----
+
+    def test_new_and_legacy_together_counts_built_and_still_flags_legacy(self):
+        root = self.make_fixture()
+        bots = bots_fixture() + [
+            {"name": "统筹官", "specialty": OLD_COORDINATOR_CHARTER}
+        ]
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn(f"跳过出卡：{BOT_NAME_PREFIX}统筹官（已建）", plain.stdout)
+        self.assertIn("跳过出卡：统筹官（旧名待改名）", plain.stdout)
+        self.assertNotIn("[将出卡]", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertIn("coordinator", doc["alreadyBuilt"])
+        self.assertEqual(doc["offered"], [])
+        self.assertEqual(
+            doc["legacyNamed"],
+            [{"id": "coordinator", "name": "统筹官", "charterStale": True}],
+        )
+        self.assertEqual(doc["duplicates"], [])
+
+    # ---- 重名：首条优先判三档，另记 duplicates；首条 specialty 空不掷第④档 ----
+
+    def test_duplicate_exact_bots_keep_first_tier_judgment_and_record_count(self):
+        root = self.make_fixture()
+        bots = bots_fixture()
+        bots.append({
+            "name": BOT_NAME_PREFIX + "架构师",
+            "specialty": "第二个同名 Bot 的负责内容",
+        })
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn(f"跳过出卡：{BOT_NAME_PREFIX}架构师（已建）", plain.stdout)
+        self.assertNotIn("已建·章程过期", plain.stdout)
+        self.assertNotIn("[将出卡]", plain.stdout)
+        # 汇总追加重名提醒段（样式同过期登记段），重名句给条数
+        self.assertIn("重名提醒（", plain.stdout)
+        self.assertIn("删到只剩一个", plain.stdout)
+        self.assertIn(f"「{BOT_NAME_PREFIX}架构师」", plain.stdout)
+        self.assertIn("2 个", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(
+            doc["duplicates"],
+            [{"id": "architect", "name": BOT_NAME_PREFIX + "架构师", "count": 2}],
+        )
+        self.assertIn("architect", doc["alreadyBuilt"])
+        self.assertEqual(doc["offered"], [])
+
+    def test_duplicate_with_empty_first_specialty_is_unverifiable_and_duplicate(self):
+        # 两条精确同名且首条 specialty 空：取首条判无法核对并记重名，不出第二张卡。
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={"auditor": {"specialty": "   "}})
+        bots.append({
+            "name": BOT_NAME_PREFIX + "审计官",
+            "specialty": ROLE_PURPOSES["auditor"],
+        })
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn(
+            f"跳过出卡：{BOT_NAME_PREFIX}审计官（已建，章程无法核对）", plain.stdout
+        )
+        self.assertNotIn("[将出卡]", plain.stdout)
+        proc = self.run_install(["--dry-run", "--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(
+            doc["duplicates"],
+            [{"id": "auditor", "name": BOT_NAME_PREFIX + "审计官", "count": 2}],
+        )
+        self.assertEqual(
+            doc["unverifiableCharters"], [{"id": "auditor", "reason": "empty"}]
+        )
+        # 首条 specialty 空：取首条判无法核对并记重名；岗位精确名在，仍属已建。
+        self.assertIn("auditor", doc["alreadyBuilt"])
+        self.assertEqual(doc["offered"], [])
+
+    # ---- 仅新档时退出码不变 ----
+
+    def test_only_new_tiers_leave_exit_code_zero_on_plain_terminal(self):
+        root = self.make_fixture()
+        overrides = {
+            "coordinator": {"name": "统筹官", "specialty": OLD_COORDINATOR_CHARTER}
+        }
+        for rid in ROLE_IDS[1:]:
+            overrides[rid] = {"name": ROLE_NAMES[rid], "specialty": ROLE_PURPOSES[rid]}
+        bots = bots_fixture(overrides=overrides)
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install([], in_chat=False)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.bot_create_calls(), [])
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertNotIn("待出卡", proc.stdout)
+        doc = self.json_out(self.run_install(["--json"], in_chat=False))
+        self.assertEqual(doc["pendingOffers"], [])
+        self.assertFalse(doc["offersSkipped"])
+        self.assertEqual(
+            doc["legacyNamed"],
+            [{"id": "coordinator", "name": "统筹官", "charterStale": True}]
+            + [
+                {"id": rid, "name": ROLE_NAMES[rid], "charterStale": False}
+                for rid in ROLE_IDS[1:]
+            ],
+        )
+
+    # ---- 去前缀硬边界：清单名非法 → 阶段 3 InstallError ----
+
+    def test_manifest_name_without_prefix_fails_offer_stage(self):
+        doc_src = json.loads(json.dumps(MANIFEST, ensure_ascii=False))
+        doc_src["roles"][0]["name"] = "统筹官"
+        self.make_fixture(
+            manifest_text=json.dumps(doc_src, ensure_ascii=False, indent=2) + "\n"
+        )
+        self.make_stub(repos=[], bots=[])
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["error"]["stage"], "offer")
+        self.assertEqual(self.bot_create_calls(), [])
+
+    def test_manifest_name_that_strips_to_empty_fails_offer_stage(self):
+        doc_src = json.loads(json.dumps(MANIFEST, ensure_ascii=False))
+        doc_src["roles"][0]["name"] = BOT_NAME_PREFIX
+        self.make_fixture(
+            manifest_text=json.dumps(doc_src, ensure_ascii=False, indent=2) + "\n"
+        )
+        self.make_stub(repos=[], bots=[])
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        self.assertEqual(doc["error"]["stage"], "offer")
+        self.assertEqual(self.bot_create_calls(), [])
 
 
 if __name__ == "__main__":
