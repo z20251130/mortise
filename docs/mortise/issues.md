@@ -1,4 +1,4 @@
-- 水位：BUG-008
+- 水位：BUG-013
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -139,3 +139,91 @@
 - 修法：add 失败分支清理空父目录（终审新增发现）
 - 核验：终审报告分级发现 7（worktree-open:253、:257、:263 顺序核实）
 - 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
+
+## BUG-009 新旧 Bot 并存时改名话术误导业主制造重名
+
+- 定级：次要
+- 定级依据：触发前提窄（迁移期恰好同岗位新旧并存）、自愈路径存在（下次安装重名提醒自带删除指引）、指引本身不改数据，无丢失风险
+- 类型：体验、文案
+- 端：后端
+- 位置：
+  - scripts/update.py:275-285
+  - scripts/install.py:440-456
+- 现象与机制：
+  1. 业主手动建过精确名 Mortise·X 又存在同岗位旧名带签名 Bot 时，安装器记 legacyNamed、更新器「要你动手」无条件建议改名为 Mortise·X
+  2. 业主照做后与已存在的精确名撞成重名（Orca 允许重名），且本次报告不同步重名警示，要等下次安装/更新才看到
+  3. 重名提醒自带删除指引，最终自愈，仅多一步弯路
+- 影响面：迁移期新旧并存的业主；spec 方案 5 对该形态话术空白（设计空白非实现偏差）
+- 修法：该形态话术改指「删除旧名 Bot（新名已建）」或同步 duplicates 警示
+- 核验：install.py:440-501 legacyNamed 独立于精确档记录；update.py:275-285 无条件建议改名；tests/test_install.py:1187 断言已建+legacyNamed 但未断言该形态话术
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-010 test_isolation 注释宣称平台词扫描覆盖渲染章程，实际只扫 src/
+
+- 定级：次要
+- 定级依据：纯注释失实、零行为差异（渲染产物与模板经 build --check 逐字节同步，覆盖效果等价），不阻塞合入
+- 类型：卫生
+- 端：后端、测试
+- 位置：
+  - tests/test_isolation_and_harnesses.py:186
+- 现象与机制：
+  1. 注释写「R1–R5 与平台词扫描照旧全覆盖（含这些文件）」
+  2. 平台词扫描实际只扫 src/skills 与 src/harness（:428-445），从未直接覆盖 seats 下豁免章程；「含这些文件」仅对 R1–R5 成立
+  3. 后来者按注释判断扫描范围会误判
+- 影响面：无用户可见表现
+- 修法：注释改为限定 R1–R5，或改述「平台词扫 src/（产物经 --check 等价覆盖）」
+- 核验：tests/test_isolation_and_harnesses.py:184-190 注释原文与 :428-445 扫描范围实测对照；全套件绿
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-011 更新器 --json 的 res 未透传三原始键且 duplicate 条目缺字段时渲染 None
+
+- 定级：次要
+- 定级依据：--json 下游可经 res[todo] 等价取得三键信息（kind+roleId+全文话术），现行 spec/plan 未要求透传；None 渲染仅在状态文件被手改或外来写入时触发，正常使用者不可达
+- 类型：契约、卫生
+- 端：后端
+- 位置：
+  - scripts/update.py:522-528
+  - scripts/update.py:543
+  - scripts/update.py:655
+  - scripts/update.py:298-303
+- 现象与机制：
+  1. update --json 输出 res 不含 legacyNamed/misspelledNames/duplicates 三原始键，下游只能从 todo 条目间接还原
+  2. duplicate 条目缺 count/id 字段时话术渲染出「有 None 个」/「None：」——唯一合法写入方 install.py 恒写全三字段，正常路径不可达
+  3. 两项均为完备性/健壮性打磨，无现行功能缺陷
+- 影响面：仅 --json 下游消费者与异常状态文件场景
+- 修法：如需补：res 透传三键 + duplicate 条目渲染前字段兜底，两处一并处理最省
+- 核验：grep res[ 全量键清单核对（update.py:522-528、543、655）；update.py:298-303 duplicate 渲染无字段兜底；install.py 恒写三字段
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-012 test_readme 新节 needle 未切片节体，锁可能空转
+
+- 定级：次要
+- 定级依据：测试锁定强度缺口而非行为缺陷：当前节体与 needle 实际全部匹配，仅未来节体走样时测试可能仍绿
+- 类型：测试
+- 端：后端、测试
+- 位置：
+  - tests/test_readme.py:124-137
+- 现象与机制：
+  1. 新节「旧版已装怎么改名」的 needle 对 README 全文 assertIn，未切片到该节与下一节之间
+  2. 标题断言只保证节存在，不保证内容在节内；needle 理论上在 README 别处出现也会绿
+- 影响面：无即时影响
+- 修法：取节体切片后逐 needle 断言
+- 核验：tests/test_readme.py:124-137 与 README.md:78-81 逐 needle 对照；审查包 7f7dbc4..d1bc4fb
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-013 安装器两形态无直接场景测试（空 specialty 旧名、分隔符前侧空白）
+
+- 定级：次要
+- 定级依据：机制已被相邻用例覆盖（签名函数对 None/空已单测、正则探针实证行为正确），缺的是防回归钉子
+- 类型：测试
+- 端：后端、测试
+- 位置：
+  - tests/test_install.py
+- 现象与机制：
+  1. 旧名 specialty 为空（含 None/空串）落第 4 档出卡的形态无直接场景测试（现用非空外来文本替代）
+  2. 分隔符前侧空白（如「mortise ·统筹官」）无显式变体测试
+  3. 审计官沙盒探针实证两形态行为均正确（前侧空白命中第③档、双分隔符落出卡）
+- 影响面：无即时行为缺陷
+- 修法：补两条直接场景用例
+- 核验：tests/test_install.py:1108 用非空外来文本；install.py:368-375 正则；审计官探针「Mortise ·统筹官」「Mortise−统筹官」命中、「Mortise··统筹官」出卡
+- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
