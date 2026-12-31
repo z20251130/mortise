@@ -45,7 +45,7 @@
 - Consumes: 安装器 `--json` 既有键 `alreadyBuilt`（岗位 id 列表）、`legacyNamed`、`misspelledNames`、`duplicates`——install.py 现状已输出，本任务对 install.py 零改动。
 - Produces: ① `update --json` 顶层三键 `legacyNamed`/`misspelledNames`/`duplicates`（与 `install --json` 同名同形，缺键 `[]`）；② update.py 模块常量 `LEGACY_REDUNDANT_NEXT_STEP`（含 `{correct}` 占位符，`.format(correct=...)` 用法同既有话术）；③ todo 并存分支：`legacyNamed` 条目且 `id ∈ alreadyBuilt` 时话术换并存句。
 
-- [ ] **Step 1: 写失败测试**（`tests/test_update.py`，`UpdaterNameIssueTests` 内；`JSON_FULL_FIELDS` 元组加 `"legacyNamed"`, `"misspelledNames"`, `"duplicates"` 三行）
+- [x] **Step 1: 写失败测试**（`tests/test_update.py`，`UpdaterNameIssueTests` 内；`JSON_FULL_FIELDS` 元组加 `"legacyNamed"`, `"misspelledNames"`, `"duplicates"` 三行）
 
 ```python
 def test_coexistence_legacy_entry_uses_redundant_wording(self):
@@ -107,19 +107,19 @@ def test_duplicate_entry_missing_id_and_count_renders_without_none(self):
     self.assertIn("重名", doc["todo"][0]["text"])
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_update.py"`
 Expected: FAIL/ERROR——并存用例缺「删到只剩一个」、res 用例 `KeyError: 'legacyNamed'`、缺字段用例渲染出 `None`。
 
-- [ ] **Step 3: 实现 `scripts/update.py`**
+- [x] **Step 3: 实现 `scripts/update.py`**
 
 - 常量区追加 `LEGACY_REDUNDANT_NEXT_STEP`（`{correct}` 占位；话术措辞构建者定，但须逐字含 Step 1 的五个 needle，语义照 spec 方案 1：新名已建派活认新名、旧名多余删到只剩一个、两条路各自代价、一时不删不影响使用）。
 - `build_todo` 开头取 `built_ids = set(inst.get("alreadyBuilt") or [])`；legacyNamed 循环内并存分支：`rid in built_ids` 时 text 用 `LEGACY_REDUNDANT_NEXT_STEP.format(correct=...)`（correct 取法与既有分支同源），否则维持原 `RENAME_STALE_NEXT_STEP`/`RENAME_NEXT_STEP` 两分支。
 - duplicates 循环：对 `entry.get("id")` 与 `entry.get("count")` 渲染前兜底（缺省策略构建者定：省略计数或取缺省值），话术不得出现 `None`。
 - res 赋值区（:531 计算之后）：`res["legacyNamed"] = legacy_named`、`res["misspelledNames"] = misspelled`、`res["duplicates"] = duplicates`。
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `python3 -m unittest discover -s tests -p "test_update.py"`
 Expected: OK（既有话术常量同源、顺序/计数、缺键过滤用例全部继续绿）。

@@ -83,6 +83,9 @@ JSON_FULL_FIELDS = (
     "registered",
     "elsewhereRegistrations",
     "staleRegistrations",
+    "legacyNamed",
+    "misspelledNames",
+    "duplicates",
     "todo",
     "error",
 )
@@ -1337,6 +1340,66 @@ class UpdaterNameIssueTests(UpdateTestCase):
             plain.stdout,
         )
         self.assertEqual(len(self.numbered_lines(plain.stdout)), len(doc["todo"]))
+
+    # ---- 并存话术、--json 三键透传、duplicate 兜底（spec 方案 1、3） ----
+
+    def test_coexistence_legacy_entry_uses_redundant_wording(self):
+        doc, plain = self._run_json_and_plain(
+            {
+                "alreadyBuilt": ["coordinator"],
+                "legacyNamed": [
+                    {"id": "coordinator", "name": "统筹官", "charterStale": False}
+                ],
+            }
+        )
+        self.assertEqual([item["kind"] for item in doc["todo"]], ["rename"])
+        text = doc["todo"][0]["text"]
+        self.assertTrue(text.startswith("Mortise·统筹官 Bot："), text)
+        for needle in (
+            "删到只剩一个",
+            "丢旧 Bot 的聊天记录与记忆",
+            "下次更新按「待改名」提示改名",
+            "什么都不丢",
+            "一时不删不影响使用",
+        ):
+            self.assertIn(needle, text)
+        self.assertNotIn(self.installer.RENAME_NEXT_STEP, text)
+        self.assertNotIn(self.installer.RENAME_STALE_NEXT_STEP, text)
+        self.assertNotIn("请在 Orca 界面把它改名为", text)
+        self.assertIn("待改名 1；重名 0", plain.stdout)
+
+    def test_coexistence_wording_ignores_charter_stale(self):
+        kw = {"alreadyBuilt": ["coordinator"]}
+        stale = self._run_json_and_plain(
+            {**kw, "legacyNamed": [{"id": "coordinator", "name": "统筹官", "charterStale": True}]}
+        )[0]
+        fresh = self._run_json_and_plain(
+            {**kw, "legacyNamed": [{"id": "coordinator", "name": "统筹官", "charterStale": False}]}
+        )[0]
+        self.assertEqual(stale["todo"][0]["text"], fresh["todo"][0]["text"])
+
+    def test_json_res_carries_three_name_lists_and_defaults_empty(self):
+        doc, _ = self._run_json_and_plain(
+            {
+                "legacyNamed": [{"id": "analyst", "name": "需求梳理师", "charterStale": True}],
+                "misspelledNames": [{"id": "ux-designer", "name": "mortise·UX 设计师"}],
+                "duplicates": [{"id": "coordinator", "name": "Mortise·统筹官", "count": 2}],
+            }
+        )
+        self.assertEqual(doc["legacyNamed"], [{"id": "analyst", "name": "需求梳理师", "charterStale": True}])
+        self.assertEqual(doc["misspelledNames"], [{"id": "ux-designer", "name": "mortise·UX 设计师"}])
+        self.assertEqual(doc["duplicates"], [{"id": "coordinator", "name": "Mortise·统筹官", "count": 2}])
+        doc2, _ = self._run_json_and_plain({})
+        self.assertEqual(doc2["legacyNamed"], [])
+        self.assertEqual(doc2["misspelledNames"], [])
+        self.assertEqual(doc2["duplicates"], [])
+
+    def test_duplicate_entry_missing_id_and_count_renders_without_none(self):
+        doc, plain = self._run_json_and_plain({"duplicates": [{"name": "Mortise·统筹官"}]})
+        self.assertEqual([item["kind"] for item in doc["todo"]], ["duplicate"])
+        self.assertNotIn("None", doc["todo"][0]["text"])
+        self.assertNotIn("None", plain.stdout)
+        self.assertIn("重名", doc["todo"][0]["text"])
 
 
 if __name__ == "__main__":

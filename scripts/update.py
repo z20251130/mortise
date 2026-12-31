@@ -74,6 +74,18 @@ DUPLICATE_NAME_NOTICE = (
     "删除多余的会丢被删 Bot 的聊天记录与记忆，关联项目要重新设置"
 )
 
+# 安装器「旧名并存」下一步话术（spec 方案 1）：新名 Bot 已建好（岗位 id 在安装
+# 器 alreadyBuilt 里）时，旧名条目不再催改名，改报「旧名多余」；占位符
+# {correct} 正确 Bot 名，使用侧同键 .format。两条路各说代价（不把业主往丢记录
+# 的方向引）；话术不区分「章程是旧句」——旧 Bot 多余，章程新旧无关。
+LEGACY_REDUNDANT_NEXT_STEP = (
+    "旧名多余：新名 Bot「{correct}」已建好，派活认新名；"
+    "旧名 Bot 与它重复，请在 Orca 界面删到只剩一个；"
+    "留新名、删旧名 Bot，会丢旧 Bot 的聊天记录与记忆；"
+    "留旧名、删新名 Bot，什么都不丢，下次更新按「待改名」提示改名；"
+    "一时不删不影响使用"
+)
+
 
 class UpdateError(Exception):
     """任一阶段失败：携带阶段名与完整消息（stderr 原样打印）。"""
@@ -263,6 +275,7 @@ def build_todo(
 ) -> list[dict]:
     """「要你动手」八类事项，按固定顺序逐条编号（类别 1–6 每岗位一条，7–8 各一条）。"""
     name_by_id = {role["id"]: role["name"] for role in manifest_roles}
+    built_ids = set(inst.get("alreadyBuilt") or [])
     todo: list[dict] = []
     for rid in inst.get("staleCharters", []):
         name = name_by_id.get(rid, rid)
@@ -276,12 +289,18 @@ def build_todo(
         rid = entry.get("id")
         name = name_by_id.get(rid, rid)
         correct = name_by_id.get(rid) or entry.get("name") or rid
-        wording = (
-            RENAME_STALE_NEXT_STEP if entry.get("charterStale") else RENAME_NEXT_STEP
-        )
+        if rid in built_ids:
+            # 并存（spec 方案 1）：新名 Bot 已建，改报旧名多余，不再催改名；
+            # 话术不区分章程新旧。
+            wording_text = LEGACY_REDUNDANT_NEXT_STEP.format(correct=correct)
+        else:
+            wording = (
+                RENAME_STALE_NEXT_STEP if entry.get("charterStale") else RENAME_NEXT_STEP
+            )
+            wording_text = wording.format(correct=correct)
         todo.append({
             "kind": "rename",
-            "text": f"{name} Bot：{wording.format(correct=correct)}",
+            "text": f"{name} Bot：{wording_text}",
             "roleId": rid,
             "paths": None,
         })
@@ -297,15 +316,20 @@ def build_todo(
         })
     for entry in _name_issue_entries(inst, "duplicates"):
         rid = entry.get("id")
-        name = name_by_id.get(rid, rid)
         dup_name = entry.get("name")
         if not isinstance(dup_name, str) or not dup_name:
-            dup_name = name
+            dup_name = name_by_id.get(rid, rid)
+        # 兜底（spec 方案 3，BUG-011）：缺 id 时展示名回退到条目名；缺 count
+        # 取缺省值 2（重名至少两个）——话术不得出现 None。
+        name = name_by_id.get(rid) or dup_name
+        count = entry.get("count")
+        if not isinstance(count, int) or isinstance(count, bool):
+            count = 2
         todo.append({
             "kind": "duplicate",
             "text": (
                 f"{name}："
-                + DUPLICATE_NAME_NOTICE.format(name=dup_name, count=entry.get("count"))
+                + DUPLICATE_NAME_NOTICE.format(name=dup_name, count=count)
             ),
             "roleId": rid,
             "paths": None,
@@ -529,6 +553,9 @@ def update(args: argparse.Namespace, res: dict) -> int:
     legacy_named = _name_issue_entries(inst, "legacyNamed")
     misspelled = _name_issue_entries(inst, "misspelledNames")
     duplicates = _name_issue_entries(inst, "duplicates")
+    res["legacyNamed"] = legacy_named
+    res["misspelledNames"] = misspelled
+    res["duplicates"] = duplicates
     rename_ids = {
         entry.get("id")
         for entry in legacy_named + misspelled
