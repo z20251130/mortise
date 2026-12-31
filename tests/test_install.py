@@ -67,6 +67,35 @@ MANIFEST = {
     ]
 }
 
+# 安装器「下一步」话术（本轮修订，逐字照 spec 详细设计 3；更新器「要你动手」
+# 类别 1 在「章程过期」句前加「<岗位名> Bot：」，两处共用这一句）。
+STALE_CHARTER_NEXT_STEP = (
+    "章程是旧版：这句负责内容只在建 Bot 时写入一次，Orca 没有修改界面；"
+    "要核对一致只能删除该 Bot 后重跑"
+    "（会重新出卡并填入新句，会丢该 Bot 的聊天记录，建好后要重新关联项目）；"
+    "忽略也不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）"
+)
+TOOLONG_CHARTER_NEXT_STEP = (
+    "已建但章程无法完整核对：负责内容超过 120 字，Orca 的负责内容字段只保留前 120 字；"
+    "这句只在建 Bot 时写入一次、没有修改界面，忽略不影响章程生效"
+    "（章程本体在 SOUL.md 与岗位技能里，照常生效）"
+)
+EMPTY_CHARTER_NEXT_STEP = "已建但未读到章程（specialty 为空），暂无法核对"
+
+# ≥121 码点的长负责内容（验收 9 统筹官场景在夹具中的对应物；末段纯 CJK，
+# 保证 [:120] 截断点不落在空白串里）。
+LONG_PURPOSE = (
+    "你是**统筹官**岗位。开始任何回应或行动之前，先调用 `using-mortise` "
+    "技能读你的岗位章程，并照它行事；整个会话期间你就是这个岗位。"
+    "统筹官面向人类统筹：接单建档、派单送审、组织先审后提闭环，"
+    "过审后受控执行 Git 提交与分支收尾，管理需求卡与问题账本，"
+    "跨仓任务按任务隔离会话派发并在验收后交付，遇到范围外需求先停下报备，绝不越权改动。"
+)
+
+# 归一化夹具：清单 purpose 带连续空格与 U+3000，specialty 是其归一化形并带首尾空白。
+WS_PURPOSE = "你是**需求梳理师**岗位。开场带  两个连续空格，中间带　一个全角空格，收尾句号。"
+WS_SPECIALTY = "  你是**需求梳理师**岗位。开场带 两个连续空格，中间带 一个全角空格，收尾句号。  "
+
 BUILD_STUB = r'''#!/usr/bin/env python3
 """测试假构建器：登记一次调用，把 manifest-src.json 物化为 seats/orca/manifest.json。"""
 import sys
@@ -215,6 +244,15 @@ GIT_STUB_FAIL = "#!/usr/bin/env python3\nimport sys\nsys.exit(128)\n"
 
 def repo_paths(root: Path, ids=ROLE_IDS):
     return [str(root / "seats" / "orca" / rid) for rid in ids]
+
+
+def manifest_with_purposes(**overrides):
+    """默认九岗清单的副本，把点名岗位的 purpose 换成给定文本（章程核对夹具）。"""
+    doc = json.loads(json.dumps(MANIFEST, ensure_ascii=False))
+    for role in doc["roles"]:
+        if role["id"] in overrides:
+            role["purpose"] = overrides[role["id"]]
+    return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
 
 
 def bots_fixture(overrides=None):
@@ -568,28 +606,112 @@ class InstallerScenarioTests(InstallTestCase):
         self.assertEqual(self.build_calls(), ["build"])
         self.assertIn("清单缺失或损坏，请重跑构建", proc.stderr)
 
-    # ⑭ 章程过期与无法核对
-    def test_stale_charters_named_and_reported(self):
+    # ⑭ 章程核对（本轮修订，需求 20261231004953）：app120 截断比对、三档判定、
+    #    如实话术与 unverifiableCharters。夹具给统筹官一条 ≥121 码点的长负责内容。
+    def test_long_charter_specialty_is_120_prefix_reports_built(self):
+        # ① 长章程岗位 specialty 恰为负责内容前 120 码点 → 「已建」，两清单都不进。
+        self.assertGreater(len(LONG_PURPOSE), 120)
+        root = self.make_fixture(manifest_text=manifest_with_purposes(coordinator=LONG_PURPOSE))
+        bots = bots_fixture(overrides={"coordinator": {"specialty": LONG_PURPOSE[:120]}})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install([], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("统筹官（coordinator） | 已登记 | 已建 | —", proc.stdout)
+        self.assertNotIn("已建·章程过期", proc.stdout)
+        self.assertNotIn("已建·章程无法核对", proc.stdout)
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+        doc = self.json_out(self.run_install(["--json"], in_chat=True))
+        self.assertEqual(doc.get("staleCharters"), [])
+        self.assertEqual(doc.get("unverifiableCharters"), [])
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+
+    def test_long_charter_other_specialty_is_unverifiable_toolong(self):
+        # ② specialty 为其他文本（带「…」的 84 字显示截断文）→「已建·章程无法核对」，
+        #    下一步为 tooLong 话术，进 unverifiableCharters、不进 staleCharters。
+        root = self.make_fixture(manifest_text=manifest_with_purposes(coordinator=LONG_PURPOSE))
+        bots = bots_fixture(overrides={"coordinator": {"specialty": LONG_PURPOSE[:84] + "…"}})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install([], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("已建·章程无法核对", proc.stdout)
+        self.assertNotIn("已建·章程过期", proc.stdout)
+        self.assertIn(TOOLONG_CHARTER_NEXT_STEP, proc.stdout)
+        for needle in ("无法完整核对", "前 120 字", "忽略不影响章程生效"):
+            self.assertIn(needle, proc.stdout)
+        self.assertNotIn("章程是旧版", proc.stdout)
+        self.assertNotIn("设置里", proc.stdout)
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+        doc = self.json_out(self.run_install(["--json"], in_chat=True))
+        self.assertEqual(
+            doc.get("unverifiableCharters"), [{"id": "coordinator", "reason": "tooLong"}]
+        )
+        self.assertEqual(doc.get("staleCharters"), [])
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+
+    def test_short_charter_mismatch_reports_stale_with_new_wording(self):
+        # ③ 短章程（≤120）specialty 不同 →「已建·章程过期」，下一步为新话术，
+        #    不含「设置里」与该岗位 purpose 全文，进 staleCharters。
         root = self.make_fixture()
         bots = bots_fixture(overrides={
             "coordinator": {"specialty": "旧版章程文本，不含 --chat 约定"},
-            "analyst": {"specialty": "   "},
         })
         self.make_stub(repos=repo_paths(root), bots=bots)
         proc = self.run_install([], in_chat=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("已建·章程过期", proc.stdout)
+        self.assertIn(STALE_CHARTER_NEXT_STEP, proc.stdout)
+        for needle in ("只在建 Bot 时写入一次", "删除该 Bot 后重跑", "忽略也不影响章程生效"):
+            self.assertIn(needle, proc.stdout)
+        self.assertNotIn("设置里", proc.stdout)
+        self.assertNotIn(ROLE_PURPOSES["coordinator"], proc.stdout)
         self.assertEqual(self.repo_add_calls(), [])
         self.assertEqual(self.bot_create_calls(), [])
-        self.assertIn("已建·章程过期", proc.stdout)
+        doc = self.json_out(self.run_install(["--json"], in_chat=True))
+        self.assertEqual(doc.get("staleCharters"), ["coordinator"])
+        self.assertEqual(doc.get("unverifiableCharters"), [])
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+
+    def test_empty_specialty_reports_unverifiable_empty_unchanged(self):
+        # ④ specialty 为空 →「未读到章程」话术不变，unverifiableCharters 记 empty。
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={"analyst": {"specialty": "   "}})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install([], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("已建·章程无法核对", proc.stdout)
-        self.assertIn(
-            f"章程是旧版：到该 Bot 设置里把第一段改成「{ROLE_PURPOSES['coordinator']}」，或直接对它说这句话",
-            proc.stdout,
+        self.assertIn(EMPTY_CHARTER_NEXT_STEP, proc.stdout)
+        self.assertNotIn("已建·章程过期", proc.stdout)
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+        doc = self.json_out(self.run_install(["--json"], in_chat=True))
+        self.assertEqual(
+            doc.get("unverifiableCharters"), [{"id": "analyst", "reason": "empty"}]
         )
-        proc_json = self.run_install(["--json"], in_chat=True)
-        self.assertEqual(proc_json.returncode, 0)
-        doc = self.json_out(proc_json)
-        self.assertEqual(doc["staleCharters"], ["coordinator"])
+        self.assertEqual(doc.get("staleCharters"), [])
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+
+    def test_whitespace_only_differences_normalize_to_built(self):
+        # ⑤ specialty 与 purpose 仅差首尾空白、连续空格或 U+3000 → 归一化后相等
+        #    即「已建」。
+        root = self.make_fixture(manifest_text=manifest_with_purposes(analyst=WS_PURPOSE))
+        bots = bots_fixture(overrides={"analyst": {"specialty": WS_SPECIALTY}})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install([], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("需求梳理师（analyst） | 已登记 | 已建 | —", proc.stdout)
+        self.assertNotIn("已建·章程过期", proc.stdout)
+        self.assertNotIn("已建·章程无法核对", proc.stdout)
+        self.assertEqual(self.repo_add_calls(), [])
+        self.assertEqual(self.bot_create_calls(), [])
+        doc = self.json_out(self.run_install(["--json"], in_chat=True))
+        self.assertEqual(doc.get("staleCharters"), [])
+        self.assertEqual(doc.get("unverifiableCharters"), [])
         self.assertEqual(self.repo_add_calls(), [])
         self.assertEqual(self.bot_create_calls(), [])
 

@@ -62,6 +62,7 @@ JSON_FULL_FIELDS = (
     "removedRoles",
     "installExit",
     "staleCharters",
+    "unverifiableCharters",
     "offered",
     "pendingOffers",
     "registered",
@@ -95,6 +96,15 @@ def charter(name: str) -> str:
 
 
 ROLE_PURPOSES = {rid: charter(name) for rid, name in UPDATE_ROLES}
+
+# 安装器「章程过期」下一步话术（本轮修订，逐字照 spec 详细设计 3）；「要你动手」
+# 类别 1 = 「<岗位名> Bot：」+ 本句，不再自嵌新句全文。
+STALE_CHARTER_NEXT_STEP = (
+    "章程是旧版：这句负责内容只在建 Bot 时写入一次，Orca 没有修改界面；"
+    "要核对一致只能删除该 Bot 后重跑"
+    "（会重新出卡并填入新句，会丢该 Bot 的聊天记录，建好后要重新关联项目）；"
+    "忽略也不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）"
+)
 
 MANIFEST = {
     "roles": [
@@ -501,7 +511,7 @@ class UpdaterTests(UpdateTestCase):
         self.assertIn("orchestrating-plans、tracking-issues", proc.stdout)
         self.assertIn("需求梳理师 | 技能：clarifying-requirements | 章程：不变", proc.stdout)
         self.assertIn("其余 1 个岗位无改动", proc.stdout)
-        self.assertIn(ROLE_PURPOSES["coordinator"], proc.stdout)
+        self.assertIn("统筹官 Bot：章程是旧版：", proc.stdout)
         self.assertIn(f"{OLD_SHORT} → {NEW_SHORT}", proc.stdout)
         self.assertEqual(self.baseline_doc()["commit"], NEW_FULL)
 
@@ -902,16 +912,21 @@ class UpdaterTests(UpdateTestCase):
         self.assertIn("过期登记（1 条，当前目录下已不存在的岗位，请手动移除）：", proc.stdout)
         self.assertIn(stale, proc.stdout)
 
-    # 用例 28：章程过期（inst.staleCharters 含 coordinator）：「要你动手」含该
-    # 岗位 purpose 全文。
-    def test_stale_charter_line_carries_full_purpose(self):
+    # 用例 28（本轮修订）：章程过期（inst.staleCharters 含 coordinator）：「要你
+    # 动手」为「<岗位名> Bot：」+ 安装器「章程过期」话术全文，不再嵌入新句全文。
+    def test_stale_charter_todo_uses_installer_wording_without_purpose(self):
         self.make_fixture()
         self.set_inst_json(staleCharters=["coordinator"])
         proc = self.run_update([])
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn(ROLE_PURPOSES["coordinator"], proc.stdout)
         self.assertIn("章程：要改", proc.stdout)
+        self.assertIn(f"统筹官 Bot：{STALE_CHARTER_NEXT_STEP}", proc.stdout)
         self.assertIn("章程是旧版", proc.stdout)
+        self.assertIn("只在建 Bot 时写入一次", proc.stdout)
+        self.assertIn("删除该 Bot 后重跑", proc.stdout)
+        self.assertIn("忽略也不影响章程生效", proc.stdout)
+        self.assertNotIn(ROLE_PURPOSES["coordinator"], proc.stdout)
+        self.assertNotIn("设置里", proc.stdout)
 
     # 用例 29：无任何事项：报告含「无要你动手的事项」；退出 0。
     def test_no_action_items_message(self):
@@ -1023,6 +1038,42 @@ class UpdaterTests(UpdateTestCase):
         self.assertNotIn("已是最新", proc.stdout)
         self.assertEqual(self.git_tails("pull"), [])
         self.assertEqual(self.installer_calls(), [])
+
+    # 用例 36（本轮修订）：章程无法核对（inst.unverifiableCharters）：逐岗位行两
+    # 种显示按 reason 选（安装器 JSON 缺键按空数组）；「要你动手」无该岗位条目；
+    # 计数行「章程要改」不计它；--json 原样透传。
+    def test_unverifiable_charter_row_todo_exclusion_and_json_passthrough(self):
+        self.make_fixture()
+        self.set_inst_json(
+            staleCharters=["analyst"],
+            unverifiableCharters=[{"id": "coordinator", "reason": "tooLong"}],
+        )
+        proc = self.run_update([])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("统筹官 | 技能：无 | 章程：无法核对（字段限 120 字）", proc.stdout)
+        self.assertIn("需求梳理师 | 技能：无 | 章程：要改", proc.stdout)
+        self.assertIn("章程要改 1", proc.stdout)
+        self.assertNotIn("统筹官 Bot：", proc.stdout)
+        self.assertNotIn("无法核对（未读到章程）", proc.stdout)
+        self.set_inst_json(
+            staleCharters=[],
+            unverifiableCharters=[{"id": "coordinator", "reason": "empty"}],
+        )
+        proc2 = self.run_update([])
+        self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        self.assertIn("统筹官 | 技能：无 | 章程：无法核对（未读到章程）", proc2.stdout)
+        self.assertIn("章程要改 0", proc2.stdout)
+        self.set_inst_json(
+            staleCharters=["analyst"],
+            unverifiableCharters=[{"id": "coordinator", "reason": "tooLong"}],
+        )
+        proc_json = self.run_update(["--json"])
+        self.assertEqual(proc_json.returncode, 0, proc_json.stdout + proc_json.stderr)
+        doc = self.json_out(proc_json)
+        self.assertEqual(
+            doc.get("unverifiableCharters"),
+            [{"id": "coordinator", "reason": "tooLong"}],
+        )
 
 
 if __name__ == "__main__":

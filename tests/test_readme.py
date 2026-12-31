@@ -88,6 +88,7 @@ class ReadmeTests(unittest.TestCase):
             "点名目标仓库目录",
             "seats/orca/coordinator/.agents/skills/viewing-ledger-board/board/serve.py",
             "如果这次更新改了负责内容表里的话",
+            "只在建 Bot 时填一次",
             "9 个岗位",
             "九个岗位",
             "九个角色速查",
@@ -101,6 +102,7 @@ class ReadmeTests(unittest.TestCase):
             "落座", "SOUL.md", "before-mortise",
             "版本库红线一句话", "--port 28080",
             "~/.mortise", "想装到别处", "<Mortise 目录>",
+            "设置里改",
             "7 个岗位", "七个角色", "七个岗位",
             "8 个岗位", "八个岗位", "八个角色速查",
         ):

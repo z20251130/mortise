@@ -27,9 +27,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -53,6 +55,30 @@ STATUS_CHARTER_UNVERIFIABLE = "已建·章程无法核对"
 STATUS_OFFERED_NOW = "本次出卡"
 STATUS_WILL_OFFER = "将出卡"
 STATUS_PENDING = "待出卡"
+
+# 「下一步」话术（逐字照 spec 详细设计 3）：「章程过期」句与更新器「要你动手」
+# 类别 1 逐字同源（更新器在句前加「<岗位名> Bot：」，两处共用这一句）。
+CHARTER_STALE_NEXT_STEP = (
+    "章程是旧版：这句负责内容只在建 Bot 时写入一次，Orca 没有修改界面；"
+    "要核对一致只能删除该 Bot 后重跑"
+    "（会重新出卡并填入新句，会丢该 Bot 的聊天记录，建好后要重新关联项目）；"
+    "忽略也不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）"
+)
+CHARTER_TOOLONG_NEXT_STEP = (
+    "已建但章程无法完整核对：负责内容超过 120 字，Orca 的负责内容字段只保留前 120 字；"
+    "这句只在建 Bot 时写入一次、没有修改界面，忽略不影响章程生效"
+    "（章程本体在 SOUL.md 与岗位技能里，照常生效）"
+)
+CHARTER_EMPTY_NEXT_STEP = "已建但未读到章程（specialty 为空），暂无法核对"
+
+# 应用截断规则 app120(t) 的空白折叠范围：JS \s 与 U+0085（U+FEFF 已在第①步去掉）。
+_APP120_WHITESPACE = re.compile(
+    "[\t\n\v\f\r \u00a0\u0085\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+"
+)
+# ③ 保留例外：U+200C/U+200D 虽属 Cf，不清除。
+_APP120_KEEP = ("\u200c", "\u200d")
+_APP120_DROP_CATEGORIES = ("Cc", "Cf", "Cs", "Zl", "Zp")
+_APP120_LIMIT = 120
 
 
 class InstallError(Exception):
@@ -83,6 +109,8 @@ class InstallContext:
         self.offered: list[str] = []
         self.already_built: list[str] = []
         self.stale_charters: list[str] = []
+        self.unverifiable_charters: list[dict] = []
+        self.unverifiable_reasons: dict[str, str] = {}
         self.pending: list[str] = []
         self.stale_registrations: list[str] = []
         self.elsewhere_registrations: list[str] = []
@@ -251,6 +279,32 @@ def phase_register(ctx: InstallContext) -> None:
         ctx.say(f"[登记] {rid} → 已登记")
 
 
+def _app120_core(text: object) -> str:
+    """应用截断规则前四步（①去 U+FEFF；②连续空白折成单空格；③去 Cc/Cf/Cs/Zl/Zp
+    但保留 U+200C/U+200D；④两端去空白）。镜像 Orca 应用记录层对「负责内容」字段
+    的截断规则（spec 详细设计 3；ANSI 转义清洗从略——负责内容与读到的 specialty
+    都不含 ESC）；非字符串返回空串。"""
+    if not isinstance(text, str):
+        return ""
+    text = text.replace("\ufeff", "")
+    text = _APP120_WHITESPACE.sub(" ", text)
+    text = "".join(
+        ch
+        for ch in text
+        if ch in _APP120_KEEP
+        or unicodedata.category(ch) not in _APP120_DROP_CATEGORIES
+    )
+    return text.strip()
+
+
+def app120(text: object) -> str:
+    """应用截断规则全文：在①–④基础上，⑤超 120 码点取前 120 再去尾空白。"""
+    text = _app120_core(text)
+    if len(text) > _APP120_LIMIT:
+        text = text[:_APP120_LIMIT].rstrip()
+    return text
+
+
 def phase_offer(ctx: InstallContext) -> None:
     """阶段 3 出卡：bot list 比对 name/specialty；不在 Bot 聊天则跳过并提示。"""
     argv = [ctx.orca_cmd, "bot", "list", "--json"]
@@ -274,20 +328,33 @@ def phase_offer(ctx: InstallContext) -> None:
         rid, name, purpose = role["id"], role["name"], role["purpose"]
         if name in specialty_by_name:
             ctx.already_built.append(rid)
-            specialty = specialty_by_name[name]
-            if not isinstance(specialty, str) or not specialty.strip():
+            specialty_norm = app120(specialty_by_name[name])
+            purpose_norm = app120(purpose)
+            if not specialty_norm:
+                # specialty 缺失或归一化后为空 → 无法核对（empty）；话术不变。
                 ctx.offer_status[rid] = STATUS_CHARTER_UNVERIFIABLE
+                ctx.unverifiable_reasons[rid] = "empty"
+                ctx.unverifiable_charters.append({"id": rid, "reason": "empty"})
                 if ctx.dry_run:
                     ctx.say(f"跳过出卡：{name}（已建，章程无法核对）")
-            elif specialty.strip() != purpose:
+            elif specialty_norm == purpose_norm:
+                # 各先过一遍 app120 再比较，截断与空白差异不再误判过期。
+                ctx.offer_status[rid] = STATUS_BUILT
+                if ctx.dry_run:
+                    ctx.say(f"跳过出卡：{name}（已建）")
+            elif len(_app120_core(purpose)) > _APP120_LIMIT:
+                # purpose 归一化后超 120 码点：字段只留前 120，无法逐字核对（tooLong）。
+                ctx.offer_status[rid] = STATUS_CHARTER_UNVERIFIABLE
+                ctx.unverifiable_reasons[rid] = "tooLong"
+                ctx.unverifiable_charters.append({"id": rid, "reason": "tooLong"})
+                if ctx.dry_run:
+                    ctx.say(f"跳过出卡：{name}（已建，章程无法核对）")
+            else:
+                # 短章程且确实不同 → 章程过期（staleCharters 语义收窄）。
                 ctx.stale_charters.append(rid)
                 ctx.offer_status[rid] = STATUS_STALE_CHARTER
                 if ctx.dry_run:
                     ctx.say(f"跳过出卡：{name}（已建，章程过期）")
-            else:
-                ctx.offer_status[rid] = STATUS_BUILT
-                if ctx.dry_run:
-                    ctx.say(f"跳过出卡：{name}（已建）")
             continue
         if rejection_hit or not ctx.in_bot_chat:
             ctx.pending.append(rid)
@@ -353,9 +420,11 @@ def _next_step(ctx: InstallContext, role: dict) -> str:
             f"在 Orca 里点该卡片上的 Create bot 建 Bot，再到 设置→技能→关联项目 关联 {role['path']}"
         )
     if status == STATUS_STALE_CHARTER:
-        return f"章程是旧版：到该 Bot 设置里把第一段改成「{role['purpose']}」，或直接对它说这句话"
+        return CHARTER_STALE_NEXT_STEP
     if status == STATUS_CHARTER_UNVERIFIABLE:
-        return "已建但未读到章程（specialty 为空），暂无法核对"
+        if ctx.unverifiable_reasons.get(rid) == "tooLong":
+            return CHARTER_TOOLONG_NEXT_STEP
+        return CHARTER_EMPTY_NEXT_STEP
     if status == STATUS_PENDING:
         return f"在任一 Orca Bot 的聊天里让 Bot 运行：{install_cmd}"
     return "—"
@@ -514,6 +583,7 @@ def main(argv: list[str] | None = None) -> int:
             "offered": ctx.will_offer if ctx.dry_run else ctx.offered,
             "alreadyBuilt": ctx.already_built,
             "staleCharters": ctx.stale_charters,
+            "unverifiableCharters": ctx.unverifiable_charters,
             "pendingOffers": ctx.pending,
             "staleRegistrations": ctx.stale_registrations,
             "elsewhereRegistrations": ctx.elsewhere_registrations,

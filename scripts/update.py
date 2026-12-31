@@ -31,6 +31,16 @@ from pathlib import Path
 INSTALLER_TIMEOUT = 1680
 GIT_TIMEOUT = 30
 
+# 安装器「章程过期」下一步话术（逐字同源，spec 详细设计 3；与
+# scripts/install.py 的 CHARTER_STALE_NEXT_STEP 保持一致；「要你动手」类别 1
+# = 「<岗位名> Bot：」+ 本句，不再自嵌新句全文）。
+CHARTER_STALE_NEXT_STEP = (
+    "章程是旧版：这句负责内容只在建 Bot 时写入一次，Orca 没有修改界面；"
+    "要核对一致只能删除该 Bot 后重跑"
+    "（会重新出卡并填入新句，会丢该 Bot 的聊天记录，建好后要重新关联项目）；"
+    "忽略也不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）"
+)
+
 
 class UpdateError(Exception):
     """任一阶段失败：携带阶段名与完整消息（stderr 原样打印）。"""
@@ -133,7 +143,8 @@ def _parse_last_json_line(stdout: str) -> dict | None:
 
 
 def load_manifest(root: Path) -> list[dict]:
-    """阶段 6 收尾：读取安装后清单，取每个岗位的 name 与 purpose。"""
+    """阶段 6 收尾：读取安装后清单，只取每个岗位的 id 与 name（章程条目不再
+    嵌入新句全文，purpose 用不到）。"""
     path = root / "seats" / "orca" / "manifest.json"
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -141,7 +152,7 @@ def load_manifest(root: Path) -> list[dict]:
         if not isinstance(roles, list) or not roles:
             raise ValueError("roles 必须是非空数组")
         for role in roles:
-            for field in ("id", "name", "purpose"):
+            for field in ("id", "name"):
                 if not isinstance(role.get(field), str) or not role[field]:
                     raise ValueError(f"清单项缺少字段 {field}")
         return roles
@@ -210,17 +221,12 @@ def build_todo(
 ) -> list[dict]:
     """「要你动手」六类事项，按固定顺序逐条编号（类别 1–4 每岗位一条，5–6 各一条）。"""
     name_by_id = {role["id"]: role["name"] for role in manifest_roles}
-    purpose_by_id = {role["id"]: role["purpose"] for role in manifest_roles}
     todo: list[dict] = []
     for rid in inst.get("staleCharters", []):
         name = name_by_id.get(rid, rid)
-        purpose = purpose_by_id.get(rid, "")
         todo.append({
             "kind": "charter",
-            "text": (
-                f"{name} Bot：章程是旧版：到该 Bot 设置里把第一段改成"
-                f"「{purpose}」，或直接对它说这句话"
-            ),
+            "text": f"{name} Bot：{CHARTER_STALE_NEXT_STEP}",
             "roleId": rid,
             "paths": None,
         })
@@ -421,9 +427,20 @@ def update(args: argparse.Namespace, res: dict) -> int:
     res["removedRoles"] = removed
 
     stale = list(inst.get("staleCharters", []))
+    unverifiable = inst.get("unverifiableCharters")
+    if not isinstance(unverifiable, list):
+        # 安装器 JSON 缺该键按空数组。
+        unverifiable = []
+    unverifiable = [item for item in unverifiable if isinstance(item, dict)]
+    unverifiable_reasons = {
+        item.get("id"): item.get("reason")
+        for item in unverifiable
+        if isinstance(item.get("id"), str)
+    }
     offered = list(inst.get("offered", []))
     pending = list(inst.get("pendingOffers", []))
     res["staleCharters"] = stale
+    res["unverifiableCharters"] = unverifiable
     res["offered"] = offered
     res["pendingOffers"] = pending
     res["registered"] = list(inst.get("registered", []))
@@ -453,6 +470,7 @@ def update(args: argparse.Namespace, res: dict) -> int:
             rid
             for rid in manifest_ids
             if rid in skill_changes or rid in stale or rid in added
+            or rid in unverifiable_reasons
         ] + [rid for rid in removed]
         if listed_ids:
             for rid in listed_ids:
@@ -460,6 +478,12 @@ def update(args: argparse.Namespace, res: dict) -> int:
                 skill_txt = "、".join(skills) if skills else "无"
                 if rid in stale:
                     charter_txt = "要改"
+                elif rid in unverifiable_reasons:
+                    charter_txt = (
+                        "无法核对（未读到章程）"
+                        if unverifiable_reasons[rid] == "empty"
+                        else "无法核对（字段限 120 字）"
+                    )
                 elif rid in added:
                     charter_txt = "新增"
                 elif rid in removed:
