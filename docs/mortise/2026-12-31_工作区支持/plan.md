@@ -217,32 +217,32 @@ Expected: PASS——全部锚点、禁词与计数断言绿。
 **Interfaces:**
 - Consumes: Task 1–4 全部产物。
 
-- [ ] **Step 1: 一键全绿（验收 1）**
+- [x] **Step 1: 一键全绿（验收 1）**
 
 Run: `bash tests/run-all.sh`
 Expected: 退出 0，stdout 含 `ALL GREEN`。
 
-- [ ] **Step 2: 验收 1 的 seats 口径**
+- [x] **Step 2: 验收 1 的 seats 口径**
 
 Run: `git diff --stat -- seats/orca/`
 Expected: 改动只出现在 `seats/orca/coordinator/` 下（其余八包字节不变；并行线两文件的未提交改动不在 seats/ 内，与本判据无关）。
 
-- [ ] **Step 3: 验收 2 场景隔离（注意顺序：先构建再比对）**
+- [x] **Step 3: 验收 2 场景隔离（注意顺序：先构建再比对）**
 
 Run: `python3 scripts/build.py --check && python3 scripts/build.py --target standalone && python3 scripts/build.py --target standalone --check && grep -rl 'worktree-open' seats/orca; echo "e1=$?"; grep -rliE '\borca\b' seats/standalone; echo "e2=$?"`
 Expected: 零漂移；standalone 构建与比对均通过；两条 grep 无输出（退出码 1）。
 
-- [ ] **Step 4: 验收 3 共享区纯净**
+- [x] **Step 4: 验收 3 共享区纯净**
 
 Run: `grep -rliE '\borca\b' src/skills src/harness; echo "e1=$?"; ls src/skills/orchestrating-plans/references/ src/skills/orchestrating-plans/scripts/`
 Expected: grep 无输出；references 下无 `worktrees.md`，scripts 下无 `worktree-open`、`worktree-close`。
 
-- [ ] **Step 5: 验收 4 红线重扫**
+- [x] **Step 5: 验收 4 红线重扫**
 
 Run: `grep -rlE 'worktree|Worktree' seats/orca --exclude-dir=coordinator; echo "e1=$?"; grep -rlE 'EnterWorktree|WorktreeCreate|using-git-worktrees|\.worktrees' src seats; echo "e2=$?"`
 Expected: 两条 grep 均无输出（含 `src/scenarios/**`）。
 
-- [ ] **Step 6: 验收 7 README 守卫与改动面核对**
+- [x] **Step 6: 验收 7 README 守卫与改动面核对**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py" -v && git status --porcelain`
 Expected: README 套件全过；改动面恰为 `scripts/build.py`、`src/`（含新增 `src/scenarios/**`）、`tests/` 六文件、`.gitignore`、`README.md`、`AGENTS.md` 与本 plan.md；`scripts/update.py`、`tests/test_update.py` 的在途改动属并行线，不计入。全部改动保持未提交。
@@ -253,8 +253,8 @@ Expected: README 套件全过；改动面恰为 `scripts/build.py`、`src/`（�
 
 对应 spec 验收 5、6，需真机 Orca 与已登记仓，开发交付、过审入库后由统筹官组织业主执行；Task 2 Step 1 的字段名核对结论随任务报告交接，供本节复用。
 
-- [ ] **验收 5 Orca 真机**：统筹官接一个试做需求（任一已登记仓）：问询第 2 项只报名字；选「新开」后 `orca worktree ps` 列出名为需求夹名的 worktree、父级为仓库主检出；`requirement-track -C <其路径> init <需求夹名>` 成功且主目录无该夹；收尾 `orca worktree rm --worktree path:<路径> --delete-branch --json` 后侧栏消失、已合并分支消失。
-- [ ] **验收 6 拒绝路径**：worktree 有未提交改动不加 `--force` → Orca 拒绝、目录与改动仍在（原话转告）；未合并分支 `--delete-branch` → 分支保留且 `branchDeleted` 缺失/为假如实报出。
+- [x] **验收 5 Orca 真机**：统筹官接一个试做需求（任一已登记仓）：问询第 2 项只报名字；选「新开」后 `orca worktree ps` 列出名为需求夹名的 worktree、父级为仓库主检出；`requirement-track -C <其路径> init <需求夹名>` 成功且主目录无该夹；收尾 `orca worktree rm --worktree path:<路径> --delete-branch --json` 后侧栏消失、已合并分支消失。
+- [x] **验收 6 拒绝路径**：worktree 有未提交改动不加 `--force` → Orca 拒绝、目录与改动仍在（原话转告）；未合并分支 `--delete-branch` → 分支保留且 `branchDeleted` 缺失/为假如实报出。
 
 ---
 
