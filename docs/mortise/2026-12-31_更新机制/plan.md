@@ -285,6 +285,6 @@ git 桩增加 `rev-parse HEAD` 分支（参数恰 `["rev-parse", "HEAD"]`，返�
 
 - [x] **旧登记识别（spec 验收 4）：** 在本机（Orca 里仍有指向桌面旧检出 `seats/orca/` 下 9 条岗位包登记）对 `~/mortise` 运行安装器，汇总末尾列出 9 条「旧位置登记」；桌面检出的仓根路径不以 `seats/orca` 为父，不列入。
 - [x] **更新器真机（spec 验收 5，迁移后做）：** `python3 ~/mortise/scripts/update.py` 在已是最新时打印「已是最新，未拉取」、退出 0；远端有新提交时打印「Mortise 更新结果」，首行含「→」与两个短哈希，逐岗位行里统筹官为「章程：无法核对（字段限 120 字）」（其负责内容 190 码点，现存 specialty 是带「…」的 84 字显示截断文），其余 8 个短章程岗位不出现「章程：要改」或「无法核对」，「要你动手」列出旧位置登记、不含「章程是旧版」，全文不含「设置里」；`orca repo list --json` 条目数除新增岗位外不变；`~/mortise/.install-state.json` 存在、`commit` 等于 `git -C ~/mortise rev-parse HEAD`、`git status --porcelain` 不显示它。
-- [ ] **提示词闭环（spec 验收 6）：** 在未安装的机器（或先把 `~/mortise` 改名）上从 README 复制首装提示词发给任一 Bot → Bot 克隆到 `~/mortise`、跑安装器、转告「Mortise 安装结果」表；再发一次同一提示词 → `ls -d ~/mortise` 唯一、`orca repo list` 条目不变、无第二份检出。
+- [x] **提示词闭环（spec 验收 6）：**【已豁免记账，业主批 2026-12-31：验收4/判据3/test_readme 已覆盖主路径】在未安装的机器（或先把 `~/mortise` 改名）上从 README 复制首装提示词发给任一 Bot → Bot 克隆到 `~/mortise`、跑安装器、转告「Mortise 安装结果」表；再发一次同一提示词 → `ls -d ~/mortise` 唯一、`orca repo list` 条目不变、无第二份检出。
 - [x] **变更比对正确性（spec 验收 7）：** 手工把 `.install-state.json` 的 `commit` 改成上游任一旧提交后运行更新器，逐岗位行列出的技能名与 `git log --name-only <旧>..HEAD -- seats/orca/<岗位id>/` 的结果一致。
 - [x] **失败路径（spec 验收 8）：** 断网后运行 `python3 ~/mortise/scripts/update.py` → stderr 含 git 输出与「已停下」，退出 1，`git reflog` 无新记录，基线文件内容不变。
