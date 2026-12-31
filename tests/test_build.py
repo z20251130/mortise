@@ -117,7 +117,7 @@ class BuildAndHarnessTests(unittest.TestCase):
             for item, role in zip(doc["roles"], roles):
                 self.assertEqual(set(item), {"id", "name", "purpose", "path"})
                 self.assertEqual(item["id"], role["id"])
-                self.assertEqual(item["name"], role["zhName"])
+                self.assertEqual(item["name"], "Mortise·" + role["zhName"])
                 self.assertEqual(
                     item["purpose"], charters_doc["charters"][role["id"]], role["id"]
                 )
@@ -127,6 +127,78 @@ class BuildAndHarnessTests(unittest.TestCase):
             ).encode("utf-8")
             self.assertEqual(raw, expected_bytes, "manifest 字节级格式：indent 2 + 末尾换行")
             self.assertEqual(stat.S_IMODE(manifest_path.stat().st_mode), 0o644)
+
+    def test_builder_declares_mortise_bot_name_prefix_constant(self):
+        self.assertEqual(getattr(build, "BOT_NAME_PREFIX", None), "Mortise·")
+
+    def test_in_memory_manifest_names_use_mortise_prefix_and_purpose_verbatim(self):
+        """内存渲染的 manifest 九条 name == 前缀+zhName，purpose 与章程逐字相同。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            roles = build.load_config(root)
+            charters = build.load_charters(root, roles)
+            tree = build.render_expected_tree(root)
+            doc = json.loads(tree["seats/orca/manifest.json"].decode("utf-8"))
+            self.assertEqual(len(doc["roles"]), 9)
+            for item, role in zip(doc["roles"], roles):
+                self.assertEqual(item["name"], "Mortise·" + role["zhName"], role["id"])
+                self.assertEqual(item["purpose"], charters[role["id"]], role["id"])
+
+    def test_roster_bot_name_lines_carry_prefix_and_routing_pointer(self):
+        """花名册每行 Bot 名带 Mortise· 前缀，并指向 using-mortise 的寻路节。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root)
+            roster = (
+                root
+                / "seats/orca/coordinator/.agents/skills/orchestrating-plans/references/role-roster.md"
+            ).read_text(encoding="utf-8")
+            lines = [l for l in roster.splitlines() if l.startswith("- Bot 名：")]
+            specialists = [
+                r for r in build.load_config(root) if r["id"] != "coordinator"
+            ]
+            self.assertEqual(len(lines), len(specialists))
+            for role, line in zip(specialists, lines):
+                self.assertTrue(
+                    line.startswith(f"- Bot 名：Mortise·{role['zhName']}"), line
+                )
+                self.assertIn("向其他岗位派活", line, role["id"])
+                self.assertIn("using-mortise", line, role["id"])
+
+    def test_charter_mapping_supplies_role_bot_name_and_all_bot_names(self):
+        """渲染映射内置 ROLE_BOT_NAME 与 ALL_BOT_NAMES；模板消费时取值正确。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            template_path = root / "src/harness/using-mortise.md.tmpl"
+            template = template_path.read_text(encoding="utf-8")
+            template_path.write_text(
+                template
+                + "\n本岗 Bot 名：{{ROLE_BOT_NAME}}\n\n九岗清单：\n{{ALL_BOT_NAMES}}\n",
+                encoding="utf-8",
+            )
+            roles = build.load_config(root)
+            try:
+                tree = build.render_expected_tree(root)
+            except ValueError as exc:
+                self.fail(f"渲染映射应内置两个新键（模板已消费），实际未提供: {exc}")
+            for role in roles:
+                charter = tree[
+                    f"seats/orca/{role['id']}/.agents/skills/using-mortise/SKILL.md"
+                ].decode("utf-8")
+                self.assertIn(
+                    f"本岗 Bot 名：Mortise·{role['zhName']}", charter, role["id"]
+                )
+            expected_list = "\n".join(f"- `Mortise·{r['zhName']}`" for r in roles)
+            coordinator = tree[
+                "seats/orca/coordinator/.agents/skills/using-mortise/SKILL.md"
+            ].decode("utf-8")
+            self.assertIn("九岗清单：\n" + expected_list, coordinator)
+
+    def test_charter_rendering_ok_before_template_uses_new_keys(self):
+        """模板尚未消费两个新键时，渲染不得报错（映射多出的键无害）。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.render_expected_tree(root)
 
     def test_check_covers_manifest_missing_drift_and_stray(self):
         with tempfile.TemporaryDirectory() as td:

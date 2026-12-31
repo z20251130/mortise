@@ -39,14 +39,14 @@
 **Interfaces:**
 - Produces: 模块级 `BOT_NAME_PREFIX = "Mortise·"`；manifest 每条 `name == BOT_NAME_PREFIX + zhName`（`purpose` 仍逐字取 bot-charters.json）；charter 渲染映射新增 `ROLE_BOT_NAME`（本岗 Bot 名）与 `ALL_BOT_NAMES`（九行，每行 `` - `Mortise·<岗位中文名>` ``，顺序同 roles.json）；roster「Bot 名」行带前缀并指向 using-mortise「向其他岗位派活」节。
 
-- [ ] **Step 1: 写失败测试**——test_build 增断言：内存渲染 manifest 九条 name == 前缀+zhName 且 purpose 与章程逐字相同；roster 每行 Bot 名带前缀且含「向其他岗位派活」指路；渲染映射含两个新键（模板未用前渲染不报错）。
-- [ ] **Step 2: 跑一遍确认失败**
+- [x] **Step 1: 写失败测试**——test_build 增断言：内存渲染 manifest 九条 name == 前缀+zhName 且 purpose 与章程逐字相同；roster 每行 Bot 名带前缀且含「向其他岗位派活」指路；渲染映射含两个新键（模板未用前渲染不报错）。
+- [x] **Step 2: 跑一遍确认失败**
 
 Run: `python3 -m unittest tests.test_build -v`
 Expected: 新断言 FAIL（manifest name 仍是无前缀中文名）
 
-- [ ] **Step 3: 实现**——常量、manifest name 拼装、roster 行改写、charter 映射加 `ROLE_BOT_NAME`/`ALL_BOT_NAMES`、docstring 同步（「留给构建者的部分」点名）。
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 3: 实现**——常量、manifest name 拼装、roster 行改写、charter 映射加 `ROLE_BOT_NAME`/`ALL_BOT_NAMES`、docstring 同步（「留给构建者的部分」点名）。
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest tests.test_build -v`
 Expected: 构建成功、check「完全同步」、全部 PASS

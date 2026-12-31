@@ -9,7 +9,11 @@
 
 每个岗位包只含 ``.agents/skills/``（本岗位技能，含构建器渲染的开场技能
 ``using-mortise``）。``seats/orca/manifest.json`` 汇总九个岗位建 Bot 时填的
-负责内容，真源是 ``src/bot-charters.json``（与 README 表逐字一致）。插件外壳（四宿主清单、钩子、市场索引、素材）已全部删除，岗位包经
+名字与负责内容：名字统一为 ``BOT_NAME_PREFIX``（``Mortise·``，间隔号 U+00B7）
+拼上 ``src/roles.json`` 的 ``zhName``，负责内容真源是 ``src/bot-charters.json``
+（与 README 表逐字一致）。章程模板另注入寻址变量 ``ROLE_BOT_NAME``（本岗
+Bot 名）与 ``ALL_BOT_NAMES``（九岗 Bot 名清单，顺序同 roles.json），供
+「向其他岗位派活」寻路节引用；模板未消费这些变量时照常渲染。插件外壳（四宿主清单、钩子、市场索引、素材）已全部删除，岗位包经
 「关联项目」被 Orca Bot 加载。
 """
 
@@ -30,6 +34,9 @@ CHARTER_MAX_LENGTH = 200
 SKILL_FRONTMATTER_MAX = 1024
 BOOTSTRAP_PREFIX = "何时使用："
 CHARTER_PREFIX = "何时使用：开始任何对话时"
+# Bot 名统一前缀（需求 20261231115020，单一真源）：manifest name 与章程
+# 寻址变量均由它拼上 zhName 得到；install.py 侧同名常量与它逐字相等，由测试锁定。
+BOT_NAME_PREFIX = "Mortise·"
 ROLE_FIELDS = (
     "id",
     "zhName",
@@ -254,12 +261,16 @@ def seat_prefix(role: dict) -> str:
     return f"seats/orca/{role['id']}"
 
 
-def _render_charter(role: dict, template: str) -> str:
+def _render_charter(role: dict, template: str, roles: list[dict]) -> str:
     mapping = {
         "ROLE_ZH_NAME": role["zhName"],
+        "ROLE_BOT_NAME": BOT_NAME_PREFIX + role["zhName"],
         "ROLE_POSITIONING": role["positioning"],
         "ROLE_BOUNDARIES": _bullets(role["boundaries"]),
         "ROLE_SKILL_LIST": _bullets([f"`{name}`" for name in role["skills"]]),
+        "ALL_BOT_NAMES": _bullets(
+            [f"`{BOT_NAME_PREFIX + other['zhName']}`" for other in roles]
+        ),
     }
     charter = _render_template(template, mapping, "src/harness/using-mortise.md.tmpl")
     name, description = parse_skill_frontmatter(
@@ -285,7 +296,10 @@ def _render_roster(owner_role: dict, roles: list[dict]) -> str:
             continue
         lines.append(f"## {role['zhName']}")
         lines.append("")
-        lines.append(f"- Bot 名：{role['zhName']}（派活时按这个名字找）")
+        lines.append(
+            f"- Bot 名：{BOT_NAME_PREFIX}{role['zhName']}"
+            "（派活时按这个名字找；寻路规则见 using-mortise 技能「向其他岗位派活」一节）"
+        )
         lines.append(f"- 岗位定位：{role['positioning']}")
         lines.append("- 能力红线：")
         for boundary in role["boundaries"]:
@@ -330,7 +344,7 @@ def render_expected_tree(root: Path) -> dict[str, bytes]:
     for role in roles:
         base = seat_prefix(role)
         tree[f"{base}/.agents/skills/using-mortise/SKILL.md"] = _render_charter(
-            role, charter_template
+            role, charter_template, roles
         ).encode("utf-8")
         for skill_name in role["skills"]:
             _copy_dir_into_tree(
@@ -346,7 +360,7 @@ def render_expected_tree(root: Path) -> dict[str, bytes]:
         "roles": [
             {
                 "id": role["id"],
-                "name": role["zhName"],
+                "name": BOT_NAME_PREFIX + role["zhName"],
                 "purpose": charters[role["id"]],
                 "path": seat_prefix(role),
             }
