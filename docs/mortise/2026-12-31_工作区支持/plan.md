@@ -158,20 +158,20 @@ Expected: PASS——重建后零漂移；五个套件全绿（含场景互证新
 - Consumes: Task 1 的 `src/scenarios/{orca,standalone}/` 真实目录（Task 2 后含场景文件）。
 - Produces: `test_skills_carry_no_platform_specific_wording` 的禁扫词表由 `src/scenarios/*` 目录名动态生成（当前为 `orca`、`standalone`）；红线扫描逻辑收敛为模块级函数 `redline_hits(rel: str, text: str) -> list[str]`（逐组逐词，R4b 组大小写不敏感、其余组字节精确；`only_roles` 与 R6 豁免语义原样保留），主扫描测试与新增合成用例都经它。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ①平台词守卫：词表改为 `SCENARIO_NAMES = sorted(p.name for p in (MORTISE_ROOT / "src/scenarios").iterdir() if p.is_dir())`，断言非空，对每个名字 `re.search(rf"\b{re.escape(name)}\b", text, flags=re.IGNORECASE)` 命中即违规（其余专有词 token 与扫描范围 `src/skills`、`src/harness` 不变）；加一条自检：生成的词表恰含 `orca` 与 `standalone`（锁「按场景名生成」本身）。②R4b 销账：新增合成用例——`redline_hits("seats/orca/analyst/x.md", "混合形态 WorkTree 出现")` 命中 R4b；含小写 `worktree` 命中 R4b；`redline_hits("seats/orca/coordinator/x.md", "worktree WorkTree")` 对 R4b 无命中（作用域不变）；scope-None 组仍字节精确（如小写 `orca` 不属任何红线组、不命中）；R6 豁免名单语义不变（章程路径对 R6 跳过）。主红线扫描测试改走 `redline_hits`，对真实树零命中断言不变。
 
-- [ ] **Step 2: 跑一遍，确认它失败**
+- [x] **Step 2: 跑一遍，确认它失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v`
 Expected: FAIL——`redline_hits` 不存在／词表生成未实现／合成用例红；真实树扫描不误红。
 
-- [ ] **Step 3: 实现守卫改造**
+- [x] **Step 3: 实现守卫改造**
 
 提取 `redline_hits(rel, text)`（组、词、作用域、R6 豁免全按现表；R4b 分支用 `word.lower() in text.lower()`，其余组 `word in text`）；主扫描测试循环改调它，违规消息格式不变；平台词守卫按 Step 1 ① 落地。不改 `REDLINE_GROUPS` 词表与组数，不改任何 `src/` 内容。
 
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 scripts/build.py --check && python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v`
 Expected: PASS——真实树扫描零命中；合成用例全绿；平台词守卫绿（共享区无任何场景名）。

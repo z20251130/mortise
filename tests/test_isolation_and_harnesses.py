@@ -189,6 +189,13 @@ R6_EXEMPT_CHARTERS = frozenset(
     for rid in frozenset(ROLE_IDS) - {"coordinator"}
 )
 
+# 平台词守卫的禁扫场景名按 src/scenarios/* 真实目录名动态生成
+# （需求 20261231121304 修订轮 2，spec 决议 8）：新增场景目录即自动纳入
+# 守卫，共享区 src/skills、src/harness 不得出现任何场景名。
+SCENARIO_NAMES = sorted(
+    p.name for p in (MORTISE_ROOT / "src/scenarios").iterdir() if p.is_dir()
+)
+
 # Text files by extension for the redline sweep; everything else (e.g. .png)
 # is binary and skipped. Extensionless shell scripts count as text.
 TEXT_EXTENSIONS = {
@@ -278,6 +285,26 @@ def bash_fence_script_prefix_violations(md_path: Path, bundled: dict[str, Path])
                         f"bash 围栏内对随附脚本 {name} 的调用缺少 bash/python3 前缀"
                     )
     return violations
+
+
+def redline_hits(rel: str, text: str) -> list[str]:
+    """逐组逐词扫一份文本的内容红线命中；R4b 组大小写不敏感
+    （BUG-005 销账），其余组字节精确；only_roles 作用域与 R6 豁免
+    语义不变。返回与旧内联扫描相同的违规消息格式。"""
+    hits: list[str] = []
+    for label, words, only_roles in REDLINE_GROUPS:
+        if only_roles is not None:
+            m = re.match(r"seats/orca/([^/]+)/", rel)
+            if m is None or m.group(1) not in only_roles:
+                continue
+            if label.startswith("R6") and rel in R6_EXEMPT_CHARTERS:
+                continue
+        case_insensitive = label.startswith("R4b")
+        for word in words:
+            hit = word.lower() in text.lower() if case_insensitive else word in text
+            if hit:
+                hits.append(f"[{label}] {rel}: 命中 {word!r}")
+    return hits
 
 
 def files_under(base: Path) -> dict[str, bytes]:
@@ -427,37 +454,66 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             for path in iter_text_files(root):
                 rel = path.relative_to(MORTISE_ROOT).as_posix()
                 text = path.read_text(encoding="utf-8", errors="replace")
-                for label, words, only_roles in REDLINE_GROUPS:
-                    if only_roles is not None:
-                        m = re.match(r"seats/orca/([^/]+)/", rel)
-                        if m is None or m.group(1) not in only_roles:
-                            continue
-                        if label.startswith("R6") and rel in R6_EXEMPT_CHARTERS:
-                            continue
-                    for word in words:
-                        if word in text:
-                            violations.append(f"[{label}] {rel}: 命中 {word!r}")
+                violations.extend(redline_hits(rel, text))
                 if path.suffix == ".md":
                     violations.extend(bash_fence_script_prefix_violations(path, bundled))
 
         self.assertEqual(violations, [], "七条内容红线扫描命中：\n" + "\n".join(violations))
 
+    def test_redline_hits_r4b_matches_case_insensitively(self):
+        """BUG-005 销账：R4b 组大小写不敏感——混合大小写 WorkTree 与小写
+        worktree 都要命中（仅非 coordinator 的 8 个岗位包作用域）。"""
+        hits = redline_hits("seats/orca/analyst/x.md", "混合形态 WorkTree 出现")
+        self.assertTrue(any(h.startswith("[R4b") for h in hits), hits)
+        hits = redline_hits("seats/orca/analyst/x.md", "宿主的 worktree 词也命中")
+        self.assertTrue(any(h.startswith("[R4b") for h in hits), hits)
+
+    def test_redline_hits_r4b_scope_still_excludes_coordinator(self):
+        """R4b 作用域不变：coordinator 岗位包文本对 worktree/WorkTree 无 R4b 命中。"""
+        hits = redline_hits("seats/orca/coordinator/x.md", "worktree WorkTree")
+        self.assertFalse(any(h.startswith("[R4b") for h in hits), hits)
+
+    def test_redline_hits_scope_none_groups_stay_byte_exact(self):
+        """scope-None 组仍字节精确：小写 orca 不属任何红线组、不命中；
+        R4 词表不因大小写放松（小写变体不命中，原词才命中）。"""
+        self.assertEqual(redline_hits("seats/orca/analyst/x.md", "orca 岗位包"), [])
+        self.assertEqual(redline_hits("src/skills/foo/SKILL.md", "enterworktree"), [])
+        self.assertEqual(
+            redline_hits("src/skills/foo/SKILL.md", "EnterWorktree"),
+            ["[R4 零宿主 Worktree 工具词] src/skills/foo/SKILL.md: 命中 'EnterWorktree'"],
+        )
+
+    def test_redline_hits_r6_charter_exemption_unchanged(self):
+        """R6 豁免语义不变：章程路径对 R6 跳过；同词在普通路径仍命中。"""
+        hits = redline_hits(
+            "seats/orca/analyst/.agents/skills/using-mortise/SKILL.md",
+            "统筹官 tracking-issues",
+        )
+        self.assertFalse(any(h.startswith("[R6") for h in hits), hits)
+        hits = redline_hits("seats/orca/analyst/notes.md", "统筹官 tracking-issues")
+        self.assertEqual(len([h for h in hits if h.startswith("[R6")]), 2, hits)
+
     def test_skills_carry_no_platform_specific_wording(self):
-        """Anti-goal #5: Orca-specific platform wording never enters src/skills/."""
+        """Anti-goal #5: 平台/场景专有词永不进入 src/skills/ 与 src/harness/
+        ——禁扫场景名按 src/scenarios/* 目录名动态生成（spec 决议 8）。"""
+        self.assertTrue(SCENARIO_NAMES, "src/scenarios 下应有场景目录")
+        self.assertEqual(SCENARIO_NAMES, ["orca", "standalone"])
         violations: list[str] = []
         for path in iter_text_files(MORTISE_ROOT / "src/skills"):
             rel = path.relative_to(MORTISE_ROOT).as_posix()
             text = path.read_text(encoding="utf-8", errors="replace")
-            if re.search(r"\borca\b", text, flags=re.IGNORECASE):
-                violations.append(f"{rel}: 命中平台名 orca")
+            for name in SCENARIO_NAMES:
+                if re.search(rf"\b{re.escape(name)}\b", text, flags=re.IGNORECASE):
+                    violations.append(f"{rel}: 命中场景名 {name}")
             for token in ("关联项目", "SOUL.md", "岗位包", "seats/orca"):
                 if token in text:
                     violations.append(f"{rel}: 命中平台专有词 {token!r}")
         for path in iter_text_files(MORTISE_ROOT / "src/harness"):
             rel = path.relative_to(MORTISE_ROOT).as_posix()
             text = path.read_text(encoding="utf-8", errors="replace")
-            if re.search(r"\borca\b", text, flags=re.IGNORECASE):
-                violations.append(f"{rel}: 命中平台名 orca")
+            for name in SCENARIO_NAMES:
+                if re.search(rf"\b{re.escape(name)}\b", text, flags=re.IGNORECASE):
+                    violations.append(f"{rel}: 命中场景名 {name}")
             for token in ("关联项目", "SOUL.md", "seats/orca"):
                 if token in text:
                     violations.append(f"{rel}: 命中平台专有词 {token!r}")
