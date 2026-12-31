@@ -47,10 +47,6 @@ FORBIDDEN_FRAGMENTS = (
     ("便宜", "档"),
     ("中", "档"),
     ("高", "档"),
-    # 零 Worktree 规则
-    ("work", "tree"),
-    ("Work", "tree"),
-    ("工作", "树"),
     # 零可视化伴侣（浏览器网页服务）
     ("visual", "-companion"),
     ("server", ".cjs"),

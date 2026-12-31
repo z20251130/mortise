@@ -108,7 +108,7 @@ class SpecialistSkillTests(unittest.TestCase):
             self.fail(f"缺少模块文件: {path}")
         return path.read_text(encoding="utf-8")
 
-    # ---------- Step 1 契约：frontmatter 预算 + 文件清单 + 六红线 + 零拓扑 ----------
+    # ---------- Step 1 契约：frontmatter 预算 + 文件清单 + 五红线 + 零拓扑 ----------
 
     def test_frontmatter_and_universal_zero_topology_for_specialist_skills(self):
         # 文件清单逐一对齐：既不缺计划点名的文件，也没有计划外的多余文件
@@ -134,7 +134,7 @@ class SpecialistSkillTests(unittest.TestCase):
             self.assertLessEqual(
                 budget, FRONTMATTER_BUDGET, f"{name}: name+description 超预算"
             )
-        # 六红线净化 + 零拓扑/零台账：9 个目录全部文件逐一扫描
+        # 五红线净化 + 零拓扑/零台账：9 个目录全部文件逐一扫描
         for rel in EXPECTED_FILES:
             text = self._module_file_text(rel)
             for frags, token in zip(FORBIDDEN_FRAGMENTS, FORBIDDEN_PURIFICATION):

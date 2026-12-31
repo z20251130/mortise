@@ -98,7 +98,7 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
             )
         for ref in ORCH_REFS:
             self._ref_text(ref)  # 存在性
-        # 六红线净化：13 份文件逐一扫描
+        # 五红线净化：13 份文件逐一扫描
         for rel in REL_FILES:
             path = SKILLS / rel
             if not path.is_file():

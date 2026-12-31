@@ -47,10 +47,10 @@
 - Consumes: 无（第一个任务）。
 - Produces: `REDLINE_GROUPS` 含 `("R4 …工具词", ("using-git-worktrees", "EnterWorktree", "WorktreeCreate", ".worktrees"), None)` 与 `("R4b …规则", ("worktree", "Worktree"), frozenset(ROLE_IDS) - {"coordinator"})`；`FORBIDDEN_PURIFICATION` 不再含 worktree/Worktree/工作树 三词——后续任务往统筹官文档里写 worktree 不会再红。
 
-- [ ] **Step 1: 拆 REDLINE_GROUPS。** R4 元组删去 `"git worktree"`，标签改为「R4 零宿主 Worktree 工具词」，其余四词不动、作用域仍 `None`；紧随其后新增 R4b 元组，词表 `("worktree", "Worktree")`、作用域与 R6 同款 `frozenset(ROLE_IDS) - {"coordinator"}`（扫描函数的 `only_roles` 机制现成支持，不改扫描逻辑）。
-- [ ] **Step 2: 删净化片段。** `tests/_shared.py` 的 `FORBIDDEN_FRAGMENTS` 删去 `("work", "tree")`、`("Work", "tree")`、`("工作", "树")` 三组（其余片段全部保留）。
-- [ ] **Step 3: 同步注释与消息字样。** `test_isolation_and_harnesses.py` 中「Six purification redlines」「第六条（R6）」等计数描述、该测试的 docstring 与失败消息「六条内容红线扫描命中」改为与七组词表一致的表述（不改任何断言逻辑）。
-- [ ] **Step 4: 运行验证并确认通过。** 本任务只动守卫、不动内容，验证是「守卫仍全绿、无回归」：
+- [x] **Step 1: 拆 REDLINE_GROUPS。** R4 元组删去 `"git worktree"`，标签改为「R4 零宿主 Worktree 工具词」，其余四词不动、作用域仍 `None`；紧随其后新增 R4b 元组，词表 `("worktree", "Worktree")`、作用域与 R6 同款 `frozenset(ROLE_IDS) - {"coordinator"}`（扫描函数的 `only_roles` 机制现成支持，不改扫描逻辑）。
+- [x] **Step 2: 删净化片段。** `tests/_shared.py` 的 `FORBIDDEN_FRAGMENTS` 删去 `("work", "tree")`、`("Work", "tree")`、`("工作", "树")` 三组（其余片段全部保留）。
+- [x] **Step 3: 同步注释与消息字样。** `test_isolation_and_harnesses.py` 中「Six purification redlines」「第六条（R6）」等计数描述、该测试的 docstring 与失败消息「六条内容红线扫描命中」改为与七组词表一致的表述（不改任何断言逻辑）。
+- [x] **Step 4: 运行验证并确认通过。** 本任务只动守卫、不动内容，验证是「守卫仍全绿、无回归」：
 
 Run: `python3 scripts/build.py --check && python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v && python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v && python3 -m unittest discover -s tests -p "test_specialist_skills.py" -v`
 Expected: build 零漂移；三个套件 0 失败（R4b 对现有 8 个岗位包零命中，删片段不产生新红）。

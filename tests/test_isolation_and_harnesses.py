@@ -1,4 +1,4 @@
-"""Integration tests: physical isolation, six purification redlines,
+"""Integration tests: physical isolation, seven purification redlines,
 and the Orca seat-package contract on the REAL compiled mortise/ tree.
 
 Unlike the fixture suites, this suite exercises the actual build products:
@@ -103,11 +103,11 @@ EXPECTED_SKILLS = {
     ),
 }
 
-# Six purification redlines (spec section 7.6, verbatim words).
-# The first five sweep every text file under mortise/src/ and mortise/seats/;
-# the sixth (upstream-identity branch words) applies ONLY to the eight
-# non-coordinator seat packages — the coordinator seat and the
-# coordinator-only src skills legitimately carry those words.
+# Seven content redlines (spec section 7.6, verbatim words).
+# R1-R4 and R5 sweep every text file under mortise/src/ and mortise/seats/;
+# R4b (the bare worktree rule words) and R6 (upstream-identity branch words)
+# apply ONLY to the eight non-coordinator seat packages — the coordinator
+# seat and the coordinator-only src skills legitimately carry those words.
 REDLINE_GROUPS = (
     (
         "R1 零飞书残留",
@@ -142,9 +142,14 @@ REDLINE_GROUPS = (
         None,
     ),
     (
-        "R4 零 Worktree 规则",
-        ("using-git-worktrees", "git worktree", "EnterWorktree", "WorktreeCreate", ".worktrees"),
+        "R4 零宿主 Worktree 工具词",
+        ("using-git-worktrees", "EnterWorktree", "WorktreeCreate", ".worktrees"),
         None,
+    ),
+    (
+        "R4b 零 Worktree 规则（仅非 coordinator 的 8 个岗位包）",
+        ("worktree", "Worktree"),
+        frozenset(ROLE_IDS) - {"coordinator"},
     ),
     (
         "R5 零可视化伴侣服务残留",
@@ -388,10 +393,10 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         self.assertNotIn("mortise-", text)
         self.assertNotIn("版本库规矩", text)
 
-    def test_six_purification_redlines_across_all_src_and_built_roles(self):
+    def test_seven_purification_redlines_across_all_src_and_built_roles(self):
         """Zero redline-word hits across every text file under mortise/src/
-        and mortise/seats/ (R6 restricted to the seven non-coordinator seat
-        packages), plus explicit bash/python3 prefixes on bundled-script
+        and mortise/seats/ (R4b and R6 restricted to the eight non-coordinator
+        seat packages), plus explicit bash/python3 prefixes on bundled-script
         call examples inside skill docs."""
         bundled = bundled_skill_scripts()
         self.assertTrue(bundled, "src/skills/*/scripts/ 下应有随附脚本")
@@ -414,7 +419,7 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
                 if path.suffix == ".md":
                     violations.extend(bash_fence_script_prefix_violations(path, bundled))
 
-        self.assertEqual(violations, [], "六条内容红线扫描命中：\n" + "\n".join(violations))
+        self.assertEqual(violations, [], "七条内容红线扫描命中：\n" + "\n".join(violations))
 
     def test_skills_carry_no_platform_specific_wording(self):
         """Anti-goal #5: Orca-specific platform wording never enters src/skills/."""
