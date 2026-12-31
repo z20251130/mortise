@@ -175,7 +175,7 @@ Expected: OK——`test_legacy_name_with_fresh_charter_pends_rename_and_never_ca
 - Consumes: 既有夹具 `bots_fixture(overrides=...)`、`repo_paths`、`BOT_NAME_PREFIX`、`json_out`。
 - Produces: 无。
 
-- [ ] **Step 1: 写两用例**（行为已正确，属防回归钉子，预期直接绿）
+- [x] **Step 1: 写两用例**（行为已正确，属防回归钉子，预期直接绿）
 
 ```python
 def test_legacy_name_with_none_or_empty_specialty_falls_to_card(self):
@@ -216,7 +216,7 @@ def test_misspelled_variant_with_space_before_separator_never_cards(self):
     self.assertEqual(doc["offered"], [])
 ```
 
-- [ ] **Step 2: 跑测试确认通过**
+- [x] **Step 2: 跑测试确认通过**
 
 Run: `python3 -m unittest discover -s tests -p "test_install.py"`
 Expected: OK。若红＝现行实现与 spec 断言的行为不符：停下报统筹官，不得改实现硬凑。

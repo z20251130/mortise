@@ -1322,6 +1322,45 @@ class InstallerFourTierTests(InstallTestCase):
         self.assertEqual(doc["error"]["stage"], "offer")
         self.assertEqual(self.bot_create_calls(), [])
 
+    # ---- BUG-013 防回归钉子：两形态直接用例（行为已正确，预期直接绿） ----
+
+    def test_legacy_name_with_none_or_empty_specialty_falls_to_card(self):
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={
+            "analyst": {"name": "需求梳理师", "specialty": None},
+            "developer": {"name": "开发工程师", "specialty": ""},
+        })
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        proc = self.run_install(["--json"], in_chat=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        creates = self.bot_create_calls()
+        self.assertEqual(len(creates), 2, str(creates))
+        self.assertIn(BOT_NAME_PREFIX + "需求梳理师", creates[0])
+        self.assertIn(BOT_NAME_PREFIX + "开发工程师", creates[1])
+        doc = self.json_out(proc)
+        self.assertEqual(doc["legacyNamed"], [])
+        self.assertEqual(doc["misspelledNames"], [])
+        self.assertEqual(doc["offered"], ["analyst", "developer"])
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertIn("[将出卡] " + BOT_NAME_PREFIX + "需求梳理师", plain.stdout)
+        self.assertIn("[将出卡] " + BOT_NAME_PREFIX + "开发工程师", plain.stdout)
+        self.assertNotIn("旧名待改名", plain.stdout)
+
+    def test_misspelled_variant_with_space_before_separator_never_cards(self):
+        root = self.make_fixture()
+        bots = bots_fixture(overrides={"coordinator": {"name": "mortise ·统筹官"}})
+        self.make_stub(repos=repo_paths(root), bots=bots)
+        plain = self.run_install(["--dry-run"], in_chat=True)
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertIn("跳过出卡：mortise ·统筹官（名字拼写不符）", plain.stdout)
+        self.assertNotIn("[将出卡]", plain.stdout)
+        doc = self.json_out(self.run_install(["--dry-run", "--json"], in_chat=True))
+        self.assertEqual(
+            doc["misspelledNames"], [{"id": "coordinator", "name": "mortise ·统筹官"}]
+        )
+        self.assertEqual(doc["legacyNamed"], [])
+        self.assertEqual(doc["offered"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
