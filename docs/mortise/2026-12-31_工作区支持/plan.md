@@ -253,8 +253,8 @@ Expected: README 套件全过；改动面恰为 `scripts/build.py`、`src/`（�
 
 对应 spec 验收 5、6，需真机 Orca 与已登记仓，开发交付、过审入库后由统筹官组织业主执行；Task 2 Step 1 的字段名核对结论随任务报告交接，供本节复用。
 
-- [x] **验收 5 Orca 真机**：统筹官接一个试做需求（任一已登记仓）：问询第 2 项只报名字；选「新开」后 `orca worktree ps` 列出名为需求夹名的 worktree、父级为仓库主检出；`requirement-track -C <其路径> init <需求夹名>` 成功且主目录无该夹；收尾 `orca worktree rm --worktree path:<路径> --delete-branch --json` 后侧栏消失、已合并分支消失。
-- [x] **验收 6 拒绝路径**：worktree 有未提交改动不加 `--force` → Orca 拒绝、目录与改动仍在（原话转告）；未合并分支 `--delete-branch` → 分支保留且 `branchDeleted` 缺失/为假如实报出。
+- [ ] **验收 5 Orca 真机**：统筹官接一个试做需求（任一已登记仓）：问询第 2 项只报名字；选「新开」后 `orca worktree ps` 列出名为需求夹名的 worktree、父级为仓库主检出；`requirement-track -C <其路径> init <需求夹名>` 成功且主目录无该夹；收尾 `orca worktree rm --worktree path:<路径> --delete-branch --json` 后侧栏消失、已合并分支消失。
+- [ ] **验收 6 拒绝路径**：worktree 有未提交改动不加 `--force` → Orca 拒绝、目录与改动仍在（原话转告）；未合并分支 `--delete-branch` → 分支保留且 `branchDeleted` 缺失/为假如实报出。
 
 ---
 
