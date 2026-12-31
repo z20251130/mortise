@@ -11,6 +11,7 @@ scrubbed environment, so exit codes, stdout/stderr, the ``--json`` contract
 and the on-disk baseline effects are asserted end to end.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -22,23 +23,37 @@ from pathlib import Path
 
 MORTISE_ROOT = Path(__file__).resolve().parents[1]
 UPDATER = MORTISE_ROOT / "scripts" / "update.py"
+INSTALLER = MORTISE_ROOT / "scripts" / "install.py"
+
+
+def _load_module(name: str, path: Path):
+    """按路径加载脚本为独立模块（两脚本都以 __main__ 守卫，import 安全）。"""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 
 OLD_FULL = "1111111111111111111111111111111111111111"
 NEW_FULL = "2222222222222222222222222222222222222222"
 OLD_SHORT = OLD_FULL[:7]
 NEW_SHORT = NEW_FULL[:7]
 
+# Task 1 已落接口：manifest `name == BOT_NAME_PREFIX + zhName`；夹具名称同步带
+# 前缀——岗位行、「要你动手」条目与话术 {correct} 正确名都取清单名。
 UPDATE_ROLES = (
-    ("coordinator", "统筹官"),
-    ("analyst", "需求梳理师"),
-    ("ux-designer", "UX 设计师"),
+    ("coordinator", "Mortise·统筹官"),
+    ("analyst", "Mortise·需求梳理师"),
+    ("ux-designer", "Mortise·UX 设计师"),
 )
 DEFAULT_ROLE_PAIRS = [{"id": rid, "name": name} for rid, name in UPDATE_ROLES]
 
 JSON_TODO_KINDS = {
     "charter",
+    "duplicate",
     "offer",
     "pendingOffer",
+    "rename",
     "removedRole",
     "elsewhereRegistrations",
     "staleRegistrations",
@@ -117,6 +132,23 @@ MANIFEST = {
         for rid, name in UPDATE_ROLES
     ]
 }
+
+# Task 5 用四岗位清单：planner 只在新清单里（旧基线仍是三岗位）→ 更新器按
+# 「新增」对待（added = 清单 id − 旧基线 id），供「要你动手」顺序测试补 offer 类。
+MANIFEST_WITH_PLANNER = {
+    "roles": MANIFEST["roles"]
+    + [
+        {
+            "id": "planner",
+            "name": "Mortise·规划师",
+            "purpose": charter("规划师"),
+            "path": "seats/orca/planner",
+        }
+    ]
+}
+PLANNER_MANIFEST_TEXT = (
+    json.dumps(MANIFEST_WITH_PLANNER, ensure_ascii=False, indent=2) + "\n"
+)
 
 # 桩 git 的 log --name-only 预置输出：技能路径映射为技能名，README.md 应被忽略。
 SKILL_PATHS = {
@@ -505,7 +537,8 @@ class UpdaterTests(UpdateTestCase):
         self.assertIn(f"{OLD_SHORT} → {NEW_SHORT}", proc.stdout)
         self.assertIn("远端领先 3 个提交，已快进拉取。", proc.stdout)
         self.assertIn(
-            "技能改动 2 个岗位包（已自动生效）；章程要改 1；新增 0；移除 0。",
+            "技能改动 2 个岗位包（已自动生效）；章程要改 1；待改名 0；重名 0；"
+            "新增 0；移除 0。",
             proc.stdout,
         )
         self.assertIn("orchestrating-plans、tracking-issues", proc.stdout)
@@ -1074,6 +1107,236 @@ class UpdaterTests(UpdateTestCase):
             doc.get("unverifiableCharters"),
             [{"id": "coordinator", "reason": "tooLong"}],
         )
+
+
+class UpdaterNameIssueTests(UpdateTestCase):
+    """Task 5：更新器「要你动手」增「待改名」「重名」两类（spec 方案 5）。
+
+    消费安装器 JSON 三键 legacyNamed / misspelledNames / duplicates（缺键或
+    含非 dict 项按 [] 过滤）；话术四常量与 install.py 逐字同源。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.installer = _load_module("mortise_install_for_update", INSTALLER)
+        cls.updater = _load_module("mortise_update_for_update", UPDATER)
+
+    def _run_json_and_plain(self, inst_json, *, manifest_text=None):
+        self.make_fixture(manifest_text=manifest_text)
+        self.set_inst_json(**inst_json)
+        proc = self.run_update(["--json"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = self.json_out(proc)
+        plain = self.run_update([])
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        return doc, plain
+
+    # ---- 话术常量逐字同源（importlib 双模块比对） ----
+
+    def test_wording_constants_match_installer_verbatim(self):
+        for const in (
+            "RENAME_NEXT_STEP",
+            "RENAME_STALE_NEXT_STEP",
+            "MISSPELLED_NAME_NEXT_STEP",
+            "DUPLICATE_NAME_NOTICE",
+        ):
+            self.assertEqual(
+                getattr(self.updater, const, None),
+                getattr(self.installer, const),
+                const,
+            )
+
+    # ---- 顺序、首行计数与条目话术 ----
+
+    # 「要你动手」顺序 charter → rename → duplicate → offer → 其余不变；首行
+    # 计数「待改名 M；重名 D」，M = 两档（legacyNamed + misspelledNames）条数之和。
+    def test_order_count_line_and_rendered_wording(self):
+        doc, plain = self._run_json_and_plain(
+            {
+                "staleCharters": ["coordinator"],
+                "offered": ["planner"],
+                "legacyNamed": [
+                    {"id": "analyst", "name": "需求梳理师", "charterStale": False}
+                ],
+                "misspelledNames": [
+                    {"id": "ux-designer", "name": "mortise·UX 设计师"}
+                ],
+                "duplicates": [
+                    {"id": "coordinator", "name": "Mortise·统筹官", "count": 2}
+                ],
+            },
+            manifest_text=PLANNER_MANIFEST_TEXT,
+        )
+        self.assertEqual(
+            [item["kind"] for item in doc["todo"]],
+            ["charter", "rename", "rename", "duplicate", "offer"],
+        )
+        self.assertEqual(
+            [item["roleId"] for item in doc["todo"]],
+            ["coordinator", "analyst", "ux-designer", "coordinator", "planner"],
+        )
+        self.assertIn(
+            "技能改动 0 个岗位包（已自动生效）；章程要改 1；待改名 2；重名 1；"
+            "新增 1；移除 0。",
+            plain.stdout,
+        )
+        charter_item, rename_legacy, rename_misspelled, dup_item, offer_item = (
+            doc["todo"]
+        )
+        self.assertEqual(charter_item["kind"], "charter")
+        self.assertEqual(
+            rename_legacy["text"],
+            "Mortise·需求梳理师 Bot："
+            + self.installer.RENAME_NEXT_STEP.format(correct="Mortise·需求梳理师"),
+        )
+        self.assertEqual(
+            rename_misspelled["text"],
+            "Mortise·UX 设计师 Bot："
+            + self.installer.MISSPELLED_NAME_NEXT_STEP.format(
+                correct="Mortise·UX 设计师"
+            ),
+        )
+        self.assertEqual(
+            dup_item["text"],
+            "Mortise·统筹官："
+            + self.installer.DUPLICATE_NAME_NOTICE.format(
+                name="Mortise·统筹官", count=2
+            ),
+        )
+        self.assertIn(
+            "Mortise·规划师（新增）：点卡片上的 Create bot", offer_item["text"]
+        )
+        self.assertIn("Mortise·统筹官 | 技能：无 | 章程：要改", plain.stdout)
+        self.assertIn("Mortise·需求梳理师 | 技能：无 | 章程：待改名", plain.stdout)
+        self.assertIn("Mortise·UX 设计师 | 技能：无 | 章程：待改名", plain.stdout)
+        self.assertIn("Mortise·规划师 | 技能：无 | 章程：新增", plain.stdout)
+        self.assertNotIn("其余", plain.stdout)
+        self.assertEqual(len(self.numbered_lines(plain.stdout)), len(doc["todo"]))
+
+    # legacyNamed.charterStale 选话术变体：False → RENAME_NEXT_STEP；
+    # True → RENAME_STALE_NEXT_STEP（负责内容是旧版句）。
+    def test_rename_wording_variant_follows_charter_stale(self):
+        doc, _plain = self._run_json_and_plain(
+            {
+                "legacyNamed": [
+                    {"id": "coordinator", "name": "统筹官", "charterStale": False}
+                ]
+            }
+        )
+        self.assertEqual(
+            doc["todo"][0]["text"],
+            "Mortise·统筹官 Bot："
+            + self.installer.RENAME_NEXT_STEP.format(correct="Mortise·统筹官"),
+        )
+        doc2, _plain2 = self._run_json_and_plain(
+            {
+                "legacyNamed": [
+                    {"id": "coordinator", "name": "统筹官", "charterStale": True}
+                ]
+            }
+        )
+        self.assertEqual(
+            doc2["todo"][0]["text"],
+            "Mortise·统筹官 Bot："
+            + self.installer.RENAME_STALE_NEXT_STEP.format(correct="Mortise·统筹官"),
+        )
+
+    # duplicate 岗位行「章程」列显示「重名」，条目话术带重名 Bot 名与条数；
+    # listed_ids 含新档岗位（只列命中岗位，其余行收进「其余 N 个」）。
+    def test_duplicate_row_and_notice_name_count(self):
+        doc, plain = self._run_json_and_plain(
+            {
+                "duplicates": [
+                    {"id": "ux-designer", "name": "Mortise·UX 设计师", "count": 3}
+                ]
+            }
+        )
+        self.assertEqual([item["kind"] for item in doc["todo"]], ["duplicate"])
+        self.assertEqual(
+            doc["todo"][0]["text"],
+            "Mortise·UX 设计师："
+            + self.installer.DUPLICATE_NAME_NOTICE.format(
+                name="Mortise·UX 设计师", count=3
+            ),
+        )
+        self.assertIn("Mortise·UX 设计师 | 技能：无 | 章程：重名", plain.stdout)
+        self.assertIn("其余 2 个岗位无改动", plain.stdout)
+
+    # 岗位行「章程」列既有优先级在前：要改 > 待改名、新增 > 待改名，且
+    # rename > duplicate；listed_ids 含新档岗位。
+    def test_charter_column_priority_existing_categories_first(self):
+        doc, plain = self._run_json_and_plain(
+            {
+                "staleCharters": ["coordinator"],
+                "legacyNamed": [
+                    {"id": "coordinator", "name": "统筹官", "charterStale": False},
+                    {"id": "analyst", "name": "需求梳理师", "charterStale": False},
+                    {"id": "planner", "name": "规划师", "charterStale": False},
+                ],
+                "duplicates": [
+                    {"id": "coordinator", "name": "Mortise·统筹官", "count": 2},
+                    {"id": "analyst", "name": "Mortise·需求梳理师", "count": 2},
+                ],
+            },
+            manifest_text=PLANNER_MANIFEST_TEXT,
+        )
+        self.assertIn("Mortise·统筹官 | 技能：无 | 章程：要改", plain.stdout)
+        self.assertIn("Mortise·需求梳理师 | 技能：无 | 章程：待改名", plain.stdout)
+        self.assertIn("Mortise·规划师 | 技能：无 | 章程：新增", plain.stdout)
+        self.assertIn("章程要改 1；待改名 3；重名 2；新增 1；移除 0。", plain.stdout)
+        self.assertIn("其余 1 个岗位无改动", plain.stdout)
+        self.assertEqual(
+            [item["kind"] for item in doc["todo"]],
+            ["charter", "rename", "rename", "rename", "duplicate", "duplicate"],
+        )
+
+    # ---- 缺键与非 dict 项（Review Focus：新旧脚本次序颠倒） ----
+
+    # 旧安装器输出缺三键 → 无新事项、不报错；计数行显示「待改名 0；重名 0」。
+    def test_missing_three_keys_means_no_new_items_and_no_error(self):
+        self.make_fixture()
+        proc = self.run_update([])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn(
+            "技能改动 0 个岗位包（已自动生效）；章程要改 0；待改名 0；重名 0；"
+            "新增 0；移除 0。",
+            proc.stdout,
+        )
+        self.assertIn("无要你动手的事项。", proc.stdout)
+
+    # 三键含非 dict 项按过滤处理（Interfaces：缺键或含非 dict 项按 [] 过滤），
+    # 余下 dict 项照常出事项。
+    def test_non_dict_entries_are_filtered(self):
+        doc, plain = self._run_json_and_plain(
+            {
+                "legacyNamed": [
+                    "junk",
+                    {"id": "analyst", "name": "需求梳理师", "charterStale": True},
+                ],
+                "misspelledNames": [
+                    42,
+                    {"id": "ux-designer", "name": "mortise·UX 设计师"},
+                ],
+                "duplicates": [
+                    None,
+                    {"id": "coordinator", "name": "Mortise·统筹官", "count": 2},
+                ],
+            }
+        )
+        self.assertEqual(
+            [item["kind"] for item in doc["todo"]],
+            ["rename", "rename", "duplicate"],
+        )
+        self.assertIn("待改名 2；重名 1", plain.stdout)
+        self.assertIn(
+            "Mortise·需求梳理师 Bot："
+            + self.installer.RENAME_STALE_NEXT_STEP.format(
+                correct="Mortise·需求梳理师"
+            ),
+            plain.stdout,
+        )
+        self.assertEqual(len(self.numbered_lines(plain.stdout)), len(doc["todo"]))
 
 
 if __name__ == "__main__":

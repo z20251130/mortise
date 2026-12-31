@@ -41,6 +41,39 @@ CHARTER_STALE_NEXT_STEP = (
     "忽略也不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）"
 )
 
+# 安装器「旧名待改名」「名字拼写不符」「重名」下一步话术（与 scripts/install.py
+# 的同名常量逐字同源，由 tests 锁相等；spec 方案 5）。占位符：{correct} 正确
+# Bot 名；{name} 重名 Bot 名；{count} 重名条数。使用侧同键 .format。
+RENAME_NEXT_STEP = (
+    "旧名待改名：这个 Bot 是 Mortise 的岗位 Bot（负责内容带岗位签名），"
+    "但名字还是不带前缀的旧名，列表里认不出、按名派活也找不到；"
+    "请在 Orca 界面把它改名为「{correct}」（间隔号 U+00B7，首尾不带空格）；"
+    "改名只是换名字：聊天记录、记忆、关联项目都原样保留；"
+    "若界面改不了名也不影响使用——派活时按负责内容里的岗位签名仍能认出它"
+)
+RENAME_STALE_NEXT_STEP = (
+    "旧名待改名：这个 Bot 是 Mortise 的岗位 Bot（负责内容带岗位签名），"
+    "但名字还是不带前缀的旧名，且负责内容是旧版句子；"
+    "请在 Orca 界面把它改名为「{correct}」（间隔号 U+00B7，首尾不带空格）；"
+    "改名只是换名字：聊天记录、记忆、关联项目都原样保留，旧版负责内容照常生效"
+    "（章程本体在 SOUL.md 与岗位技能里）；"
+    "若界面改不了名也不影响使用——派活时按负责内容里的岗位签名仍能认出它"
+)
+MISSPELLED_NAME_NEXT_STEP = (
+    "名字拼写不符：这个 Bot 的名字与「{correct}」不一致"
+    "（大小写、间隔号或空格敲偏了），按名派活会找不到；"
+    "请在 Orca 界面把它改名为完全一致的「{correct}」（间隔号 U+00B7，首尾不带空格）；"
+    "改名只是换名字：聊天记录、记忆、关联项目都原样保留；"
+    "若界面改不了名也不影响使用——派活时按负责内容里的岗位签名仍能认出它"
+)
+DUPLICATE_NAME_NOTICE = (
+    "重名：叫「{name}」的 Bot 有 {count} 个，按名派活只取列表第一个，命中谁不确定；"
+    "请在 Orca 界面删到只剩一个；留下的 Bot 照常工作，"
+    "它的聊天记录、记忆、关联项目与章程都不受影响；"
+    "一时不删也不影响使用，只是派活可能命中同名里的另一个；"
+    "删除多余的会丢被删 Bot 的聊天记录与记忆，关联项目要重新设置"
+)
+
 
 class UpdateError(Exception):
     """任一阶段失败：携带阶段名与完整消息（stderr 原样打印）。"""
@@ -211,6 +244,15 @@ def compute_changes(
     return skill_changes, other_files, False
 
 
+def _name_issue_entries(inst: dict, key: str) -> list[dict]:
+    """安装器新列表三键之一（legacyNamed/misspelledNames/duplicates）：缺键按
+    []，非 dict 项过滤（兼容旧安装器输出，Review Focus：新旧脚本次序颠倒）。"""
+    entries = inst.get(key)
+    if not isinstance(entries, list):
+        return []
+    return [item for item in entries if isinstance(item, dict)]
+
+
 def build_todo(
     root: Path,
     manifest_roles: list[dict],
@@ -219,7 +261,7 @@ def build_todo(
     removed: list[str],
     removed_names: dict[str, str],
 ) -> list[dict]:
-    """「要你动手」六类事项，按固定顺序逐条编号（类别 1–4 每岗位一条，5–6 各一条）。"""
+    """「要你动手」八类事项，按固定顺序逐条编号（类别 1–6 每岗位一条，7–8 各一条）。"""
     name_by_id = {role["id"]: role["name"] for role in manifest_roles}
     todo: list[dict] = []
     for rid in inst.get("staleCharters", []):
@@ -227,6 +269,44 @@ def build_todo(
         todo.append({
             "kind": "charter",
             "text": f"{name} Bot：{CHARTER_STALE_NEXT_STEP}",
+            "roleId": rid,
+            "paths": None,
+        })
+    for entry in _name_issue_entries(inst, "legacyNamed"):
+        rid = entry.get("id")
+        name = name_by_id.get(rid, rid)
+        correct = name_by_id.get(rid) or entry.get("name") or rid
+        wording = (
+            RENAME_STALE_NEXT_STEP if entry.get("charterStale") else RENAME_NEXT_STEP
+        )
+        todo.append({
+            "kind": "rename",
+            "text": f"{name} Bot：{wording.format(correct=correct)}",
+            "roleId": rid,
+            "paths": None,
+        })
+    for entry in _name_issue_entries(inst, "misspelledNames"):
+        rid = entry.get("id")
+        name = name_by_id.get(rid, rid)
+        correct = name_by_id.get(rid) or entry.get("name") or rid
+        todo.append({
+            "kind": "rename",
+            "text": f"{name} Bot：{MISSPELLED_NAME_NEXT_STEP.format(correct=correct)}",
+            "roleId": rid,
+            "paths": None,
+        })
+    for entry in _name_issue_entries(inst, "duplicates"):
+        rid = entry.get("id")
+        name = name_by_id.get(rid, rid)
+        dup_name = entry.get("name")
+        if not isinstance(dup_name, str) or not dup_name:
+            dup_name = name
+        todo.append({
+            "kind": "duplicate",
+            "text": (
+                f"{name}："
+                + DUPLICATE_NAME_NOTICE.format(name=dup_name, count=entry.get("count"))
+            ),
             "roleId": rid,
             "paths": None,
         })
@@ -446,6 +526,17 @@ def update(args: argparse.Namespace, res: dict) -> int:
     res["registered"] = list(inst.get("registered", []))
     res["elsewhereRegistrations"] = list(inst.get("elsewhereRegistrations", []))
     res["staleRegistrations"] = list(inst.get("staleRegistrations", []))
+    legacy_named = _name_issue_entries(inst, "legacyNamed")
+    misspelled = _name_issue_entries(inst, "misspelledNames")
+    duplicates = _name_issue_entries(inst, "duplicates")
+    rename_ids = {
+        entry.get("id")
+        for entry in legacy_named + misspelled
+        if isinstance(entry.get("id"), str)
+    }
+    duplicate_ids = {
+        entry.get("id") for entry in duplicates if isinstance(entry.get("id"), str)
+    }
 
     # 阶段 8 报告
     todo = build_todo(root, manifest_roles, inst, added, removed, removed_names)
@@ -460,7 +551,8 @@ def update(args: argparse.Namespace, res: dict) -> int:
             print("已是最新，未拉取。", flush=True)
         count_line = (
             f"技能改动 {len(skill_changes)} 个岗位包（已自动生效）；"
-            f"章程要改 {len(stale)}；新增 {len(added)}；移除 {len(removed)}。"
+            f"章程要改 {len(stale)}；待改名 {len(legacy_named) + len(misspelled)}；"
+            f"重名 {len(duplicates)}；新增 {len(added)}；移除 {len(removed)}。"
         )
         if no_baseline:
             count_line += "无基线：本次不列技能变更，下次更新起列出。"
@@ -471,6 +563,7 @@ def update(args: argparse.Namespace, res: dict) -> int:
             for rid in manifest_ids
             if rid in skill_changes or rid in stale or rid in added
             or rid in unverifiable_reasons
+            or rid in rename_ids or rid in duplicate_ids
         ] + [rid for rid in removed]
         if listed_ids:
             for rid in listed_ids:
@@ -488,6 +581,10 @@ def update(args: argparse.Namespace, res: dict) -> int:
                     charter_txt = "新增"
                 elif rid in removed:
                     charter_txt = "移除"
+                elif rid in rename_ids:
+                    charter_txt = "待改名"
+                elif rid in duplicate_ids:
+                    charter_txt = "重名"
                 else:
                     charter_txt = "不变"
                 name = name_by_id.get(rid) or removed_names.get(rid) or rid

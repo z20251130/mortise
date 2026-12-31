@@ -155,19 +155,19 @@ Expected: 全部 PASS
 **Interfaces:**
 - Consumes: Task 4 的 `legacyNamed`/`misspelledNames`/`duplicates`（缺键或含非 dict 项按 `[]` 过滤）与四个话术常量（逐字同源）。
 
-- [ ] **Step 1: 写失败测试**——
+- [x] **Step 1: 写失败测试**——
   - `set_inst_json(legacyNamed=…, misspelledNames=…, duplicates=…)`：「要你动手」顺序 charter → rename → duplicate → offer → 其余不变，各一条；首行计数含「待改名 M；重名 D」且数对（M = 两档条数之和）。
   - 岗位行「章程」列：rename 岗位显示「待改名」、duplicate 岗位显示「重名」；既有优先级（要改/无法核对/新增/移除）在前；`listed_ids` 含新档岗位。
   - 缺三键（旧安装器输出）→ 无新事项、不报错。
   - rename/duplicate 话术常量与 `install.py` 对应常量逐字相等（importlib 双模块比对）。
   - 夹具 manifest 名称同步带前缀。
-- [ ] **Step 2: 跑一遍确认失败**
+- [x] **Step 2: 跑一遍确认失败**
 
 Run: `python3 -m unittest tests.test_update -v`
 Expected: 新断言 FAIL、既有场景仍 PASS
 
-- [ ] **Step 3: 实现**——读三列表；`build_todo` 增 `rename`、`duplicate` 两类按序插入；首行计数与岗位行同步；话术常量两边同文。
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 3: 实现**——读三列表；`build_todo` 增 `rename`、`duplicate` 两类按序插入；首行计数与岗位行同步；话术常量两边同文。
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 -m unittest tests.test_update -v`
 Expected: 全部 PASS
