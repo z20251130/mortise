@@ -315,12 +315,12 @@ Expected: FAIL（needle 存在于全文但不在节内——证明切片锁有�
 **Files:**
 - Modify: 无（只跑验证；交付清单供统筹官显式路径入库）
 
-- [ ] **Step 1: 全量回归**
+- [x] **Step 1: 全量回归**
 
 Run: `bash tests/run-all.sh`（含 `build --check`；跑前按双线协议确认 `src/` 净）
 Expected: 末行 `ALL GREEN`（验收 4）。
 
-- [ ] **Step 2: 验收 1–5 逐条走查并记录证据**
+- [x] **Step 2: 验收 1–5 逐条走查并记录证据**
 
 1. 验收 1：Task 1 并存话术用例 + Task 2 dry-run 断言；仅旧名形态话术不变由既有用例继续绿证明。
 2. 验收 2：Task 1 三键透传、缺键 `[]` 与缺字段无 `None` 用例。
@@ -328,7 +328,7 @@ Expected: 末行 `ALL GREEN`（验收 4）。
 4. 验收 4：Task 3 两用例绿 + 步骤 1 全量绿。
 5. 验收 5：Task 4 grep 结果 + Task 5 节体 needle 全命中。
 
-- [ ] **Step 3: 交付清单核对**
+- [x] **Step 3: 交付清单核对**
 
 Run: `git status --porcelain`
 Expected: 仅含 `scripts/update.py`、`scripts/install.py`、`tests/test_update.py`、`tests/test_install.py`、`tests/test_isolation_and_harnesses.py`、`tests/test_readme.py`、`README.md` 及本需求夹文档；树上另一线的未入库改动（如 `2026-12-31_基本原则/`）不 add、报统筹官。

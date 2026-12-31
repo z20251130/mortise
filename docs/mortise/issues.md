@@ -106,22 +106,6 @@
 - 核验：终审报告分级发现 7（worktree-open:253、:257、:263 顺序核实）
 - 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
 
-## BUG-012 test_readme 新节 needle 未切片节体，锁可能空转
-
-- 定级：次要
-- 定级依据：测试锁定强度缺口而非行为缺陷：当前节体与 needle 实际全部匹配，仅未来节体走样时测试可能仍绿
-- 类型：测试
-- 端：后端、测试
-- 位置：
-  - tests/test_readme.py:124-137
-- 现象与机制：
-  1. 新节「旧版已装怎么改名」的 needle 对 README 全文 assertIn，未切片到该节与下一节之间
-  2. 标题断言只保证节存在，不保证内容在节内；needle 理论上在 README 别处出现也会绿
-- 影响面：无即时影响
-- 修法：取节体切片后逐 needle 断言
-- 核验：tests/test_readme.py:124-137 与 README.md:78-81 逐 needle 对照；审查包 7f7dbc4..d1bc4fb
-- 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
-
 ## BUG-014 build 对 seats/ 根（非目标子树）有效软链缺专属测试用例
 
 - 定级：次要
