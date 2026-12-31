@@ -203,16 +203,16 @@ Expected: 全部 PASS
 
 ### Task 7: 全量收口
 
-- [ ] **Step 1: 全量构建与零漂移**
+- [x] **Step 1: 全量构建与零漂移**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check`
 Expected: 构建成功、check「产物与 src/ 完全同步」
 
-- [ ] **Step 2: 全套件**
+- [x] **Step 2: 全套件**
 
 Run: `bash tests/run-all.sh`
 Expected: 末行 `ALL GREEN`（验收 5）
 
-- [ ] **Step 3: 对照验收逐条复核并在交付报告带证据**——验收 1（manifest/roster/harness）、2（安装器各形态）、3（更新器两类）、4（README）对应各任务验证步的输出。验收 6（业主改名后本机实证：`install.py --dry-run` 对 9 岗打印「跳过出卡（已建）」、统筹官旧句「章程过期」、`orca orchestration send --to 'bot:Mortise·架构师'` 送达）属业主侧实证，不在构建者范围，交付时注明待调用方安排。
+- [x] **Step 3: 对照验收逐条复核并在交付报告带证据**——验收 1（manifest/roster/harness）、2（安装器各形态）、3（更新器两类）、4（README）对应各任务验证步的输出。验收 6（业主改名后本机实证：`install.py --dry-run` 对 9 岗打印「跳过出卡（已建）」、统筹官旧句「章程过期」、`orca orchestration send --to 'bot:Mortise·架构师'` 送达）属业主侧实证，不在构建者范围，交付时注明待调用方安排。
 
 **Commit:**（无独立改动则随 Task 6 一并入库；有收口修正用）chore: 全量回归收口
