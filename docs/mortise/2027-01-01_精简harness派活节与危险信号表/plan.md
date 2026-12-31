@@ -128,17 +128,17 @@ Expected: OK。
 **Interfaces:**
 - Consumes: Task 1/2 全部产出。
 
-- [ ] **Step 1: 构建零漂移（验收 1）**
+- [x] **Step 1: 构建零漂移（验收 1）**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check`
 Expected: 退出 0，stdout 含「构建完成：9 个岗位包」「check 通过」。
 
-- [ ] **Step 2: 全套件（验收 2）**
+- [x] **Step 2: 全套件（验收 2）**
 
 Run: `bash tests/run-all.sh`
 Expected: 退出 0，stdout 含 `ALL GREEN`。
 
-- [ ] **Step 3: 九份渲染章程正反 grep（验收 3）**
+- [x] **Step 3: 九份渲染章程正反 grep（验收 3）**
 
 ```bash
 for w in '内部 Bot 直接派' 'orchestration worker-start' '不要 git commit' '别自己换办法'; do
@@ -150,17 +150,17 @@ done
 ```
 Expected: 前四个均为 `9`，后六个均为 `0`。
 
-- [ ] **Step 4: 模板规模（验收 4）**
+- [x] **Step 4: 模板规模（验收 4）**
 
 Run: `wc -l src/harness/using-mortise.md.tmpl && python3 -c "print(len(open('src/harness/using-mortise.md.tmpl',encoding='utf-8').read()))"`
 Expected: `48` 行与 `1107` 字。
 
-- [ ] **Step 5: 改动面与 seats 无手改（验收 5）**
+- [x] **Step 5: 改动面与 seats 无手改（验收 5）**
 
 Run: `git diff --stat && python3 scripts/build.py --check`
 Expected: diff 文件清单恰为 Global Constraints 第一条所列（两个源文件、三个测试文件、`seats/**`）；`--check` 再次退出 0（seats 差异全部可由构建复现，即无手改痕迹）。
 
-- [ ] **Step 6: 技能词面（验收 7）**
+- [x] **Step 6: 技能词面（验收 7）**
 
 Run: `grep -c '点名的四种\|让你停下来的只有四件事' src/skills/orchestrating-plans/SKILL.md; grep -c '借 Mortise 之外的 Bot\|五件事\|五种' src/skills/orchestrating-plans/SKILL.md`
 Expected: 第一条为 `2`（`:18`、`:22` 各一），第二条为 `0`（grep 无命中时退出码非零属预期）。
