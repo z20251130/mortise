@@ -182,7 +182,7 @@ REDLINE_GROUPS = (
 )
 
 # R6 豁免（需求 20261231115020）：非统筹官岗位包的渲染章程带「向其他岗位派活」
-# 节，节点名统筹官寻路与 orchestration reply 规则——整份章程文件豁免 R6；
+# 节，渲染名单含 `Mortise·统筹官` 一行，整份章程文件豁免 R6；
 # R1–R5 仍直接覆盖 seats 下的渲染章程；平台词扫描只扫 src/，
 # 渲染产物经 scripts/build.py --check 逐字节同步，等价覆盖。
 R6_EXEMPT_CHARTERS = frozenset(
@@ -535,16 +535,16 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             self.assertNotIn("插件", charter, rid)
 
     def test_all_nine_charters_carry_dispatch_routing_section(self):
-        """九个渲染章程均含「向其他岗位派活」节与两条新危险信号行；寻址变量已替换、无残留占位符（需求 20261231115020 验收 1）。"""
+        """九份渲染章程含「向其他岗位派活」节、寻址变量已替换、无残留占位符、无旧派活词残留。"""
         for rid in ROLE_IDS:
             charter = (
                 MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
             ).read_text(encoding="utf-8")
             self.assertIn("## 向其他岗位派活", charter, rid)
-            self.assertIn("「同名不问」", charter, rid)
-            self.assertIn("「三步没走完不算找不到」", charter, rid)
             self.assertIn(f"`Mortise·{ROLE_ZH_NAMES[rid]}`", charter, rid)
             self.assertNotIn("{{", charter, rid)
+            for legacy in ("危险信号", "借外部先问", "认签名", "回统筹官一律用", "九岗", "静默"):
+                self.assertNotIn(legacy, charter, rid)
 
     def test_charter_skill_in_each_seat_demands_final_message_answers(self):
         """每个岗位章程都要求把回答、提问与证据写进最终消息（需求 20261230190912 验收 3）。"""
