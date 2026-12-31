@@ -189,20 +189,20 @@ Expected: PASS——真实树扫描零命中；合成用例全绿；平台词守
 - Consumes: Task 2 确立的指针措辞与场景地盘路径字面。
 - Produces: README 只写 Orca 建法；AGENTS 载明场景组装规则；test_readme 锚点同步。**执行前置：统筹官确认并行线 T6 已落库、`README.md` 与 `tests/test_readme.py` 已交回**；开工先 `git log --oneline -3 -- README.md tests/test_readme.py` 确认基线新鲜，并重读现行文件再动锚点。
 
-- [ ] **Step 1: 写失败锚点（`tests/test_readme.py`）**
+- [x] **Step 1: 写失败锚点（`tests/test_readme.py`）**
 
 `test_readme_install_section_is_complete` 必含清单删两条 `<主目录父目录>/<仓库名>-worktrees/<需求夹名>`、`--external-worktree-visibility show`，加两条 `worktree 由 Orca 建`、`侧栏可见`；禁词清单不动（`--chat`／`Home Chat` 计数断言等全部保留，含并行线既有锚点）。`test_agents_md_describes_the_seat_product` 必含清单加 `src/scenarios/`。
 
-- [ ] **Step 2: 跑一遍，确认它失败**
+- [x] **Step 2: 跑一遍，确认它失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py" -v`
 Expected: FAIL——新锚点不在 README／AGENTS。
 
-- [ ] **Step 3: 改 README 与 AGENTS.md**
+- [x] **Step 3: 改 README 与 AGENTS.md**
 
 README「日常使用」：worktree 句保留「接新需求时目标仓库是 git 仓的话统筹官先问在哪里做（主目录直接做 / 新开一个 worktree / 用一个已有的 worktree）」的结构，后接 Orca 建法——在 Orca 里，worktree 由 Orca 建、侧栏可见（名字＝需求夹名），整条需求（文档＋代码）都在该 worktree 里，交付合并后由 Orca 收尾清理；**删掉**目录约定句（`<主目录父目录>/<仓库名>-worktrees/…`）与「外部 worktree 可见性」句（`--external-worktree-visibility show`）。README「维护与开发」加一句：场景专属规则只进 `src/scenarios/<场景>/`，其它场景用 `python3 scripts/build.py --target <场景>` 构建。AGENTS「唯一真源」节加一句：场景专属规则只进 `src/scenarios/<场景>/`，构建按 `--target` 组装进对应场景产物（别的场景的文件一个不进；与共享区同路径或占用生成路径的双源文件报错）。「目录速览」在 `src/` 行后加 `├── src/scenarios/<场景>/          # [唯一真源·按场景] 场景专属规则（build --target 组装）`。措辞可在要素齐的前提下润色；README 不得引入 `--chat`、`Home Chat`、`SOUL.md`、`~/.mortise` 等既有禁词。
 
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py" -v`
 Expected: PASS——全部锚点、禁词与计数断言绿。

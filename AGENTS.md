@@ -9,6 +9,7 @@
 - **Bot 的章程不由本仓生成模板文件**：它是建 Bot 时填的负责内容，真源在 `src/bot-charters.json`，README 表格与之一致由测试守护；`scripts/install.py` 经 Orca 出卡时自动填入。安装入口是 README「在 Orca 里安装」里的提示词，其要素由 `tests/test_readme.py` 锚点守护——改提示词先改锚点。更新入口是 `scripts/update.py`，其 README 要素同由 `tests/test_readme.py` 锚点守护。
 - **旧插件外壳不得回来**：`roles/`、`.claude-plugin/`、`.agents/plugins/` 与 `src/project.json` 是已删除的插件外壳，任何改动都不得把它们带回来。
 - **增删角色只走 `src/roles.json`**：加一段角色声明（或删一段），其余全由构建器处理；被删岗位的包会在下一次构建时随 `seats/` 整体换掉，不残留。
+- **场景专属规则只进 `src/scenarios/<场景>/`**：构建按 `--target` 组装进对应场景产物（别的场景的文件一个不进；与共享区同路径或占用生成路径的双源文件报错）。
 
 ## 修改与验证流程
 
@@ -55,6 +56,7 @@ mortise/
 ├── scripts/update.py                   # 更新器（fetch → ff-only pull → 调安装器 → 比对基线 → 报告）
 ├── .install-state.json                 # [运行时] 安装基线（git 忽略）
 ├── src/                                # [唯一真源] roles.json + bot-charters.json + skills/ + harness/
+├── src/scenarios/<场景>/          # [唯一真源·按场景] 场景专属规则（build --target 组装）
 ├── seats/orca/<id>/                    # [生成] 9 个 Orca 岗位包（只有 .agents/skills/）
 ├── seats/orca/manifest.json            # [生成] 岗位清单（安装器的数据输入）
 └── tests/                              # Python 套件 + 编排脚本 Bash 套件 + run-all.sh
