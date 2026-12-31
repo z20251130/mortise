@@ -230,7 +230,7 @@ Expected: OK。若红＝现行实现与 spec 断言的行为不符：停下报�
 
 **Interfaces:** 无跨任务接口；零行为改动。
 
-- [ ] **Step 1: 注释改为**（措辞照 spec 方案 2）
+- [x] **Step 1: 注释改为**（措辞照 spec 方案 2）
 
 ```python
 # R6 豁免（需求 20261231115020）：非统筹官岗位包的渲染章程带「向其他岗位派活」
@@ -239,12 +239,12 @@ Expected: OK。若红＝现行实现与 spec 断言的行为不符：停下报�
 # 渲染产物经 scripts/build.py --check 逐字节同步，等价覆盖。
 ```
 
-- [ ] **Step 2: 核验注释落位**
+- [x] **Step 2: 核验注释落位**
 
 Run: `grep -c '照旧全覆盖（含这些文件）' tests/test_isolation_and_harnesses.py; grep -c '平台词扫描只扫 src/' tests/test_isolation_and_harnesses.py`
 Expected: `0` 与 `1`。
 
-- [ ] **Step 3: 跑套件确认零行为差异**
+- [x] **Step 3: 跑套件确认零行为差异**
 
 Run: `python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py"`
 Expected: OK。

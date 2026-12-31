@@ -183,7 +183,8 @@ REDLINE_GROUPS = (
 
 # R6 豁免（需求 20261231115020）：非统筹官岗位包的渲染章程带「向其他岗位派活」
 # 节，节点名统筹官寻路与 orchestration reply 规则——整份章程文件豁免 R6；
-# R1–R5 与平台词扫描照旧全覆盖（含这些文件）。
+# R1–R5 仍直接覆盖 seats 下的渲染章程；平台词扫描只扫 src/，
+# 渲染产物经 scripts/build.py --check 逐字节同步，等价覆盖。
 R6_EXEMPT_CHARTERS = frozenset(
     f"seats/orca/{rid}/.agents/skills/using-mortise/SKILL.md"
     for rid in frozenset(ROLE_IDS) - {"coordinator"}
