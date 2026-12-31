@@ -1,4 +1,4 @@
-- 水位：BUG-013
+- 水位：BUG-014
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -85,40 +85,6 @@
 - 影响面：守卫完整性；当前仓库无实际命中
 - 修法：词表补常见混合形态或该组扫描改大小写不敏感
 - 核验：终审报告分级发现 4（tests/test_isolation_and_harnesses.py:150-154）
-- 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
-
-## BUG-006 orchestrating-plans 准备节记账句未带 -C 口径
-
-- 定级：次要
-- 定级依据：纯口径不一致：行为已被 :94 工作目录条目与 requirement-track 任意绝对路径定位兜住，无功能影响
-- 类型：卫生
-- 端：脚本
-- 位置：
-  - src/skills/orchestrating-plans/SKILL.md:108
-- 现象与机制：
-  1. 需求住 worktree 时统筹官读准备节记账句
-  2. 该句仍写绝对路径口径，未提 requirement-track 现已支持 -C DIR
-  3. 统筹官照绝对路径跑亦能成功（locate_by_path 支持任意路径），仅措辞落后于能力
-- 影响面：文档口径一致性
-- 修法：一行触补提及 -C DIR 形态（终审建议）
-- 核验：终审报告分级发现 5（SKILL.md:108＋requirement-track:110-116）
-- 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
-
-## BUG-007 丢弃确认清单未列 worktree 目录及其未提交内容
-
-- 定级：次要
-- 定级依据：触发前提窄（worktree 场景确认丢弃）、需求夹已先合入主线、终局状态记录无损（SKILL.md:158 强制先落卡）；仅未入库过程性文件无告知即删
-- 类型：体验
-- 端：脚本
-- 位置：
-  - src/skills/finishing-a-development-branch/SKILL.md:145-156
-- 现象与机制：
-  1. worktree 场景下人类伙伴确认丢弃
-  2. 收尾经 worktree-close --force 连整个 worktree 目录一并删除
-  3. 确认清单只列「分支＋全部提交」，未告知 worktree 目录与其中未提交过程性文件同灭
-- 影响面：仅 worktree 场景丢弃路径的告知完整性
-- 修法：确认清单加一行 worktree 目录（终审建议一行触补）
-- 核验：终审报告分级发现 6（SKILL.md:145-156、:158；worktree-close:17-18）
 - 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
 
 ## BUG-008 worktree-open 在 add 失败时残留空父目录
@@ -227,3 +193,19 @@
 - 修法：补两条直接场景用例
 - 核验：tests/test_install.py:1108 用非空外来文本；install.py:368-375 正则；审计官探针「Mortise ·统筹官」「Mortise−统筹官」命中、「Mortise··统筹官」出卡
 - 需求引用：[2026-12-31_Bot标识与发现](docs/mortise/2026-12-31_Bot标识与发现/README.md)
+
+## BUG-014 build 对 seats/ 根（非目标子树）有效软链缺专属测试用例
+
+- 定级：次要
+- 定级依据：仅维护者把 seats/ 根本身做成软链这一罕见前提触发；构建行为已有软链探针守卫，缺的只是该分支的专属断言，无运行时缺陷
+- 类型：测试
+- 端：后端
+- 位置：
+  - tests/test_build.py:676
+- 现象与机制：
+  1. 修复波 1 为 seats 软链穿透加了拒绝探针与用例，但简报测试要求仅点名 seats/orca（目标子树）形态
+  2. seats/ 根本身为有效软链、目标子树正常的分支无专属断言，未来重构探针时可能回归而无测试报警
+- 影响面：仅测试覆盖缺口；现行探针行为正确（复审已核）
+- 修法：补一条 seats/ 根有效软链、seats/orca 正常的专属用例（API＋CLI 双断言）
+- 核验：fix-wave-1-review.md 范围外 deferred minor：简报测试要求仅点名 seats/orca；tests/test_build.py 现仅 test_build_rejects_valid_symlink_at_target_subtree（:676-698）覆盖目标子树形态
+- 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
