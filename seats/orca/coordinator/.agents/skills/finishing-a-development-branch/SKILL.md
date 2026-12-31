@@ -109,7 +109,7 @@ git -C DIR merge <feature-branch>
 git branch -d <feature-branch>
 ```
 
-住在 worktree 里时，改用 worktree-close 收掉 worktree 并删已合并分支（代替 `git branch -d`）：用绝对路径运行 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C DIR WORKTREE --delete-branch`。
+住在 worktree 里时，不跑 `git branch -d`——收尾删法见 orchestrating-plans 的 references/worktrees.md（本包所属场景提供）：按它删掉 worktree 并删已合并的分支。
 
 ### 选项 2：推送并创建 PR
 
@@ -125,7 +125,7 @@ git push -u origin <feature-branch>
 
 PR 被平台合并后，交付账也要记：经你的人类伙伴确认、或你查证平台（API/页面）合并已发生，把基分支检出拉到合并结果（`git pull`），再记交付账——用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 交付`——并按「卡片入账」提一笔入账提交。
 
-住在 worktree 里时：先在主目录 pull（`git -C DIR pull`），把基分支检出拉到合并结果；交付翻卡改在主目录执行——在主目录不带 `-C` 运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 交付`（<定位> 写主目录检出下该需求夹的路径）并按「卡片入账」提交；卡已在主线、分支合并态完整之后，才用 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C DIR WORKTREE --delete-branch` 收掉 worktree。
+住在 worktree 里时：先在主目录 pull（`git -C DIR pull`），把基分支检出拉到合并结果；交付翻卡改在主目录执行——在主目录不带 `-C` 运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 交付`（<定位> 写主目录检出下该需求夹的路径）并按「卡片入账」提交；卡已在主线、分支合并态完整之后，才按 orchestrating-plans 的 references/worktrees.md（本包所属场景提供）的删法收掉 worktree。
 
 ### 选项 3：保持原样
 
@@ -145,7 +145,7 @@ PR 被平台合并后，交付账也要记：经你的人类伙伴确认、或�
 输入 'discard' 确认。
 ```
 
-等待一字不差的这个确认。收到后，先切回基分支——废弃账记在基分支检出上，不能记进待删分支：
+等待一字不差的这个确认。住在 worktree 里时，确认清单再加一行：`- worktree 目录 <路径> 及其中未提交的改动`。收到后，先切回基分支——废弃账记在基分支检出上，不能记进待删分支：
 
 ```bash
 git checkout <base-branch>
@@ -155,7 +155,7 @@ git checkout <base-branch>
 
 若这个分支属于起手定位到的需求夹、且你的人类伙伴确认这个需求不再做，记废弃账——用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 废弃`——并按「卡片入账」提一笔入账提交。不在 worktree 里时这样做即可。
 
-住在 worktree 里时，废弃翻卡不能只落在 worktree——worktree-close `--force` 会连需求夹一起删除，状态记录会灭失：先在主目录把需求夹变更合入主线（docs-only，如 `git -C DIR checkout <feature-branch> -- docs/mortise/<需求夹名>`，只搬需求夹、不带代码），再在主目录不带 `-C` 运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 废弃`（<定位> 写主目录检出下该需求夹的路径）并按「卡片入账」提交；废弃账落主目录并提交之后，才允许强制移除 worktree。
+住在 worktree 里时，废弃翻卡不能只落在 worktree——强制收掉 worktree 会连需求夹一起删除，状态记录会灭失：先在主目录把需求夹变更合入主线（docs-only，如 `git -C DIR checkout <feature-branch> -- docs/mortise/<需求夹名>`，只搬需求夹、不带代码），再在主目录不带 `-C` 运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 废弃`（<定位> 写主目录检出下该需求夹的路径）并按「卡片入账」提交；废弃账落主目录并提交之后，才允许按 worktrees.md 的强制收掉方式移除 worktree。
 
 然后强制删除分支。不在 worktree 里时照旧：
 
@@ -163,20 +163,20 @@ git checkout <base-branch>
 git branch -D <feature-branch>
 ```
 
-住在 worktree 里时，改用 worktree-close 强制移除 worktree 并强制删分支（代替 `git branch -D`）：用绝对路径运行 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C DIR WORKTREE --force --delete-branch`。
+住在 worktree 里时，不跑 `git branch -D`——按 orchestrating-plans 的 references/worktrees.md（本包所属场景提供）的强制收掉方式移除 worktree 并删分支。
 
 ## 步骤 6：清理
 
-仅在选项 1 与已确认的丢弃时删除特性分支；选项 2 与 3 始终保留分支原样。住在 worktree 里时，选项 1、已确认的丢弃、以及选项 2 的平台合并确认后，改由 worktree-close 连整个 worktree 一起收掉（见速查表「worktree 清理」列）；选项 3 连 worktree 一起保留。除此之外没有任何额外清理——本收尾只处理分支本身，不触碰检出里的其他东西。
+仅在选项 1 与已确认的丢弃时删除特性分支；选项 2 与 3 始终保留分支原样。住在 worktree 里时，选项 1、已确认的丢弃、以及选项 2 的平台合并确认后，按 worktrees.md 的删法连整个 worktree 一起收掉（见速查表「worktree 清理」列）；选项 3 连 worktree 一起保留。除此之外没有任何额外清理——本收尾只处理分支本身，不触碰检出里的其他东西。
 
 ## 速查表
 
 | 选项 | 合并 | 推送 | 删除分支 | worktree 清理 |
 |--------|-------|------|---------------|------|
-| 1. 本地合并 | 是 | - | 是（`-d`） | `worktree-close … --delete-branch` |
+| 1. 本地合并 | 是 | - | 是（`-d`） | 按 worktrees.md 删法收掉并删已合并分支 |
 | 2. 创建 PR | - | 是 | - | 平台合并后同样 |
-| 3. 保持原样 | - | - | - | 保留并报目录 |
-| 丢弃（仅限明确请求） | - | - | 是（`-D`） | `worktree-close … --force --delete-branch` |
+| 3. 保持原样 | - | - | - | 连 worktree 一起保留并报目录 |
+| 丢弃（仅限明确请求） | - | - | 是（`-D`） | 按 worktrees.md 强制收掉 |
 
 不在 worktree 里时不发生 worktree 清理，各行照旧（`-d` / `-D`）。
 

@@ -82,13 +82,7 @@ docs/mortise/
 
 用绝对路径、在你与需求所在的仓库里，运行本 skill 的 `bash <本技能目录>/scripts/requirement-track …`；`init` 必须在仓库根运行，其余调用在仓库内任意目录皆可。
 
-**先问在哪儿做——建档之前唯一的开场问询：**目标仓是 git 仓（`git rev-parse` 探测得到仓库）才问；非 git 仓不问，照旧建档。问之前先定本需求的夹名（当日日期段＋简短名称段），按绝对路径跑 `bash <orchestrating-plans 技能目录>/scripts/worktree-open -C DIR <需求夹名> --dry-run`（DIR 为仓库的主目录），把 stdout 里的 worktree、branch、base 三行实际值亮给业主，请业主三选一：
-
-- **① 主目录直接做**——照旧建档，全程不带 `-C`；
-- **② 新开 worktree**——跑去掉 `--dry-run` 的同一命令；
-- **③ 用业主指定的已有目录或分支**——按业主给的加 `--path` / `--branch`。
-
-命令非零退出就把 stderr 原文转告业主并重试。选了 worktree（②③）时，本需求的建档与之后所有脚本一律带 `-C DIR`（DIR 为该 worktree 目录）：建档跑 `bash <本技能目录>/scripts/requirement-track -C DIR init <需求夹名>`；交接单里的需求夹路径写 worktree 下的绝对路径。修订轮开场同样问；原 worktree 仍在时，第 ③ 项直接列它（显式 `--path` 复用）。
+**先问在哪儿做——建档之前唯一的开场问询：**先判定 orchestrating-plans 的 references/worktrees.md（本包所属场景提供）在不在。不在＝本包场景没提供 worktree：不问、照旧在主目录建档，全程不带 `-C`。在＝按该文件问三选一：目标仓是 git 仓（`git rev-parse` 探测得到仓库）才问，非 git 仓不问；问之前先定本需求的夹名（当日日期段＋简短名称段），请业主在「主目录直接做 / 新开 worktree / 用一个已有的 worktree」里三选一。命令非零退出就把 stderr 原文转告业主并重试。选了 worktree 时，本需求的建档与之后所有脚本一律带 `-C DIR`（DIR 为该 worktree 目录）：建档跑 `bash <本技能目录>/scripts/requirement-track -C DIR init <需求夹名>`；交接单里的需求夹路径写 worktree 下的绝对路径。修订轮开场同样问；原 worktree 仍在时，第 ③ 项直接列它。具体命令与第 2 项亮什么由场景文件载明，不再写进本文件。
 
 **建档——新需求开场的第一动作，先于任何梳理提问：**
 

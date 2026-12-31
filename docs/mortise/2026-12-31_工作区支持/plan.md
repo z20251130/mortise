@@ -117,11 +117,11 @@ Expected: PASS——真实仓构建零漂移（真实场景尚无内容，期望
     - **orchestrating-plans SKILL.md**：「工作目录」条目的 worktrees.md 链接补「（本包所属场景提供；没有就不问、照旧在主目录做）」；速查表 worktree-open/close 两行替换为一行指引行（如 `| worktree 开与关 | 见 references/worktrees.md（本包所属场景提供；没有就不问、照旧在主目录做） | 命令与失败语义由场景文件载明 |`，行内不得用占位路径语法）；**BUG-006 销账**：准备节记账三连句（计划就绪／产物:plan.md／进开发）补一句——需求住 worktree 时这些 requirement-track 调用带 `-C DIR` 前缀。
     - **finishing-a-development-branch**：四个出口的 worktree-close 命令行改为「收尾删法见 orchestrating-plans 的 references/worktrees.md（本包所属场景提供）」，不在 worktree 里时照旧 `git branch -d` / `-D` / 原生命令的表述全部保留；**BUG-007 销账**：丢弃确认清单在住在 worktree 里时加一行「- worktree 目录 <路径> 及其中未提交的改动」；速查表「worktree 清理」列不再出现 worktree-close 字面，改为按场景文件删法的表述（选项 1＝按 worktrees.md 删法收掉并删已合并分支；选项 2＝平台合并后同样；选项 3＝连 worktree 一起保留并报目录；丢弃＝按 worktrees.md 强制收掉）。
 
-- [ ] **Step 1: 真机核对 `orca worktree create --json` 结果字段名（成文前置，best-effort）**
+- [x] **Step 1: 真机核对 `orca worktree create --json` 结果字段名（成文前置，best-effort）**
 
 本机运行：`orca repo list --json` 取一个已登记仓的根路径 → `orca worktree create --repo path:<仓库根> --name mortise-field-check --parent-worktree path:<仓库根> --json` → 记录结果里 path／branch 等字段的实际名字（撞名时 Orca 自动数字后缀，以输出 path 为准）→ 立即 `orca worktree rm --worktree path:<输出path> --delete-branch --json` 清理（`branchDeleted` 为假或缺失时在报告注明）。**兜底**：若无已登记仓或命令不可用，不编造字段名——按 Interfaces 第 Orca 文件要素所列 spec 契约字段名（`path`、`branch`、`displayName`、`repoId`、`isMainWorktree`、`branchDeleted`）成文，并在任务报告写明「真机核对未做，验收 5 兜底」。核对结论写进报告（后续真机验收 5 复用）。
 
-- [ ] **Step 2: 写失败测试（锚点同步，先红）**
+- [x] **Step 2: 写失败测试（锚点同步，先红）**
 
 - `tests/test_planning_and_coord_skills.py`：`ORCH_REFS` 去掉 `"worktrees"`（文件头 docstring 的「eight orchestrating-plans references」同步改 seven）；`test_orchestrating_plans_worktree_docs_and_draft_folder_wording` 改造——删速查表两脚本断言，改断言 SKILL.md 含 `references/worktrees.md` 与「本包所属场景提供」；worktrees 关键词断言改读两份场景文件（新助手按 `src/scenarios/<t>/skills/orchestrating-plans/references/worktrees.md` 读取）：standalone 版含「退出码」「撞名」「恢复」「standalone 场景」、orca 版含「repo list」「displayName」「branchDeleted」「--parent-worktree」「登记为 Orca 项目」「只报名字」「起 agent」「侧栏」；`test_tracking_requirements_asks_where_to_work_before_filing` 锚点改为（`references/worktrees.md`、`本包所属场景提供`、`主目录直接做`、`新开`、`修订轮`、`-C`），顺序断言保留（`先问在哪儿做` 的下标小于 `**建档——新需求开场的第一动作`），并新增断言：含「不问、照旧」（场景文件缺失时的行为）；finishing 测试删 `worktree-close`、`--force`、`--delete-branch` 三条断言，加 `references/worktrees.md` 与「本包所属场景提供」，其余断言（菜单、discard、`branch -d`、`branch -D`、全套测试、requirement-track 联动、主目录 pull／交付翻卡／合入主线／废弃翻卡／不带 \`-C\`、宿主工具词反向断言）全部保留，并新增 BUG-007 断言：含「worktree 目录」与「未提交」于丢弃确认语境。
 - `tests/test_skill_wording.py`：`test_coordinator_docs_point_at_skill_directories` 删 `<本技能目录>/scripts/worktree-open`、`worktree-close` 两条断言，加 ops 含 `references/worktrees.md` 断言；其余断言（含并行线既有锁）零改动。
@@ -129,20 +129,20 @@ Expected: PASS——真实仓构建零漂移（真实场景尚无内容，期望
 - `tests/test_orchestration_scripts.sh`：新增 `WT_SCRIPTS="$MORTISE_ROOT/src/scenarios/standalone/skills/orchestrating-plans/scripts"`；RED 守卫拆两清单（共享 `plan-repo plan-workspace task-brief task-tick review-package` 查 `$SCRIPTS`，`worktree-open worktree-close` 查 `$WT_SCRIPTS`）；场景 6/7 全部 `$SCRIPTS/worktree-` 调用改指 `$WT_SCRIPTS/worktree-`；头部注释同步。
 - `tests/test_build.py`：新增两条真实场景互证——fixture（拷贝真实 `src/`）build target orca 后 coordinator 包含 `.agents/skills/orchestrating-plans/references/worktrees.md` 且无 `scripts/worktree-open`；build target standalone 后 coordinator 包含两脚本且 `seats/standalone/` 全部文本文件不匹配 `re.search(r"\borca\b", text, re.IGNORECASE)`。
 
-- [ ] **Step 3: 跑一遍，确认它失败**
+- [x] **Step 3: 跑一遍，确认它失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v && python3 -m unittest discover -s tests -p "test_skill_wording.py" -v && python3 -m unittest discover -s tests -p "test_build.py" -v`
 Expected: FAIL——共享 worktrees.md 还在（场景文件缺失、新锚点不存在、双源未触发因共享与场景尚未同路径冲突的情形按实际红点呈现）；既有保留断言不误红。
 
-- [ ] **Step 4: 迁移三文件并写 Orca 版 worktrees.md**
+- [x] **Step 4: 迁移三文件并写 Orca 版 worktrees.md**
 
 `git mv` 语义（执行角色用文件系统操作，不跑 git 写命令）：三文件自共享区移入 `src/scenarios/standalone/skills/orchestrating-plans/`（目录结构照 Interfaces）；standalone `worktrees.md` 按 Interfaces 改两处、其余逐字保留；两脚本字节原样；两脚本迁入后按 BUG-002/003/004/008 现状随迁，**不修**、不动 `docs/mortise/issues.md`。新增 `src/scenarios/orca/skills/orchestrating-plans/references/worktrees.md` 按 Interfaces 要素成文（用 Step 1 核对到的字段名）。删两个 `.gitkeep`。
 
-- [ ] **Step 5: 共享区三处正文改写（含 BUG-006/007 销账）**
+- [x] **Step 5: 共享区三处正文改写（含 BUG-006/007 销账）**
 
 按 Interfaces「共享区三处改写要素」落地 tracking-requirements／orchestrating-plans／finishing；全部指针措辞遵守 Global Constraints 第 7 条；共享区不出现任何场景名与平台词（守卫会扫）。
 
-- [ ] **Step 6: 运行验证并确认通过**
+- [x] **Step 6: 运行验证并确认通过**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest discover -s tests -p "test_build.py" -v && python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v && python3 -m unittest discover -s tests -p "test_skill_wording.py" -v && python3 -m unittest discover -s tests -p "test_isolation_and_harnesses.py" -v && bash tests/test_orchestration_scripts.sh`
 Expected: PASS——重建后零漂移；五个套件全绿（含场景互证新断言、byte-identical 叠加、脚本场景组全绿零回归）；`ls src/skills/orchestrating-plans/references/` 无 `worktrees.md`、`src/skills/orchestrating-plans/scripts/` 无 worktree 脚本（验收 3 预演）。

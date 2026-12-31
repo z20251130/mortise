@@ -1,22 +1,17 @@
-# 生命周期：worktree
+# 生命周期：worktree（Orca 建）
 
-orchestrating-plans 的一部分。接单问询选中 worktree 方案的需求，全部任务住在专门新开（或接上）的 git worktree 里：开工 open，收尾 close。选了主目录（仓库的主工作树）则一切照旧，本文件用不上。
+orchestrating-plans 的一部分。本文件属 orca 场景：宿主命令可用且目标仓已登记为 Orca 项目时，worktree 由 Orca 建、Orca 删——侧栏天然可见、名字即需求夹名、全程 Orca 托管。接单问询选中 worktree 方案的需求，全部任务住在专门的 worktree 里；选了主目录（仓库的主工作树）则一切照旧，本文件用不上。
 
-**生命周期。** 接单问询选中后先 open：按绝对路径运行 `bash <本技能目录>/scripts/worktree-open <需求夹名>`，把 stdout 打出的 `worktree` 目录记为本条需求的固定工作目录——此后整条需求的 plan-workspace、task-brief、task-tick、review-package 一律带 `-C DIR` 运行（DIR 即该 worktree 目录），requirement-track 的定位与交接给其他岗位的需求夹路径都用该 worktree 下的绝对路径。全部任务入库、终审收尾后 close：`bash <本技能目录>/scripts/worktree-close [-C DIR] WORKTREE [--delete-branch] [--force]` 删除 worktree 并按需删分支；需求中途改选主目录，同样用 close 收掉。
+**模式判定。** 建档先问之前先判定本仓能不能用 Orca 建，两条同时满足才问：`orca worktree list --json` 成功（失败＝不在 Orca 环境），且 `orca repo list --json` 里存在 realpath 等于仓库根的项目。任一不满足 → 不问、照旧在主目录做，并告知业主「本仓不在 Orca 项目里，登记为 Orca 项目后就能用 worktree」。
 
-**两脚本用法与 stdout 键集。**
+**问询。** git 仓才问三选一：主目录直接做 / 新开 worktree / 用一个已有的 worktree。**第 2 项只报名字**，不预告目录与分支——目录与分支由 Orca 定，建好后把路径报给业主。修订轮同样问；原 worktree 仍在时，第 3 项直接列它。
 
-- open 的 CLI 全形：`bash <本技能目录>/scripts/worktree-open [-C DIR] <需求夹名> [--path DIR] [--branch <分支>] [--base <起点>] [--dry-run]`。stdout 按固定顺序打 key<TAB>value 行：`worktree`、`branch`、`base` 三行常在；接上已有分支时加 `ahead`、`behind`；`--dry-run` 只预演不落地，末行加 `dry-run`。
-- close 的 CLI 全形：`bash <本技能目录>/scripts/worktree-close [-C DIR] WORKTREE [--delete-branch] [--force]`。stdout 打 `closed` 与 `branch-deleted`、`branch-kept`、`branch-none` 之一：git 删掉了分支是 branch-deleted；分支保留（未给 `--delete-branch`，或 git 拒删未合并分支）是 branch-kept；游离 HEAD 是 branch-none。
+**建。** `orca worktree create --repo path:<仓库根> --name <需求夹名> --parent-worktree path:<仓库根> --json`——不传 `--base-branch`、不传 `--branch`，基线与分支用 Orca 的缺省约定。从结果的 `path` 与 `branch` 字段记为本需求工作目录（字段名与 `worktree list --json` 的行一致；`branch` 是 `refs/heads/…` 全称）。非零退出把原话转告业主、换名字段重试；撞名由 Orca 自动加数字后缀，以输出的 `path` 为准。
 
-**退出码 2/3 对照。** 两脚本同约定。exit 2＝请求无法成形：参数错、`-C` 目录缺失、不在 git 仓库内、需求夹名或分支名不合法，以及 open 的 `--path` 指进仓库内部或指到主目录、close 的 WORKTREE 不是本仓库的 worktree 或指到主目录；stderr 是一行说明，改对参数重跑即可。exit 3＝git 事实拒绝，git 原话贴在 stderr 上：open 侧有 base 解析不到、分支已被别处检出、既有 `--path` 不是本仓库的 worktree、复用与 `--branch` 不一致；close 侧有未提交改动而未给 `--force`、`--delete-branch` 撞上未合并分支。
+**删。** `orca worktree rm --worktree path:<建时记下的 path> --delete-branch --json`。结果里 `branchDeleted` 缺失或为假 → 分支保留、照实报给业主；Orca 拒绝（有未提交改动、不能证明已合并、会话未退出）把原话转告业主；`--force` 仅业主明确说丢弃时使用。不用 `current` / `active` 选择器。
 
-**撞名后缀。** 缺省运行（不带 `--path` 与 `--branch`）时，目录落在 `<repo>-worktrees/<需求夹名>`、分支为 `req/<需求夹名>`、起点为仓库当前 HEAD；名字撞了就自动接 `-2`、`-3` 后缀，直到目录与分支都空着——缺省名永远新开一个干净的 worktree，绝不悄悄复用别人的。显式给出 `--path` 或 `--branch` 才精确匹配、精确接上（接上已有分支时 stdout 加打 ahead/behind）。同一需求重开优先显式接上，不再攒一个带后缀的新目录。
+**找。** `orca worktree list --json` 按 `displayName`＝需求夹名（含数字后缀）或 `path` 找到目标行，取 `path`、`branch`、`repoId`、`isMainWorktree`；用别人的 worktree 前先对 `repoId` 是本仓。
 
-**失败处置。** 非零退出码逐类处置：exit 2 修参数重跑；exit 3 先读 stderr 的 git 原话——base 不对换 `--base`，分支被占换 `--branch` 或先释放别处，复用分歧换 `--path` 改开新的；close 被未提交改动挡住时，确认改动确实可弃才加 `--force`（它同时把删分支升级为强制删）。需要丢弃才 `--force`，别把逃生门当习惯。
+**生命周期与 `-C`。** 问询选中后建档先问 → 全程 `-C`，目标为该 worktree 的 `path`（plan-workspace、task-brief、task-tick、review-package 与 requirement-track 一律以它为目标）→ 收尾按上文删法。上下文丢了，恢复方法＝按名字跑 `orca worktree list --json` 找回 `path` 与 `branch`。
 
-**恢复方法。** 上下文丢了先恢复台账与位置，再动任何东西：跑 `git worktree list`，按 `req/<需求夹名>` 前缀找分支，带 `-2`、`-3` 后缀的编号最大就是最新一轮，其对应目录就是接着干的 `-C` 目标。台账与 `git log` 里有它的踪迹；对不上时以 git 为准。
-
-**只用 git，不绑定宿主。** 两脚本只用 git、bash 内建与 python3 标准库：git 在的地方它们就能跑，不依赖也不绑定任何宿主工具。
-
-**并行需求各开各的。** 并行的多条需求各开各的 worktree（目录与 `req/` 分支互不相干），互不读写——别的需求的 worktree 永远轮不到你动手；每份计划的计划草稿夹仍各自放在各自仓库的 `.mortise/workspace/<计划名>/` 下，与 worktree 互不掺和。
+**不在 worktree 里起 agent。** 建 worktree 不传 `--agent`，派活仍走章程既有路径；并行需求各开各的 worktree、互不读写。

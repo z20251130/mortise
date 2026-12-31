@@ -14,6 +14,7 @@ shells (four-host manifests, hooks, marketplaces, assets) are gone.
 import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -637,6 +638,40 @@ class ScenarioAssemblyTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o755, str(d))
             for f in [p for p in seats.rglob("*") if p.is_file()]:
                 self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o644, str(f))
+
+    def test_real_scenarios_land_in_matching_targets_only(self):
+        """⑦真实场景互证（orca 侧）：orca 产物带场景叠加的 worktrees.md、
+        不携带 git 建法脚本。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root, "orca")
+            base = root / "seats/orca/coordinator/.agents/skills/orchestrating-plans"
+            self.assertTrue(
+                (base / "references/worktrees.md").is_file(),
+                "orca 产物应含场景叠加的 worktrees.md",
+            )
+            self.assertFalse(
+                (base / "scripts/worktree-open").exists(),
+                "orca 产物不得携带 git 建法脚本 worktree-open",
+            )
+
+    def test_standalone_target_carries_git_scripts_and_no_orca_word(self):
+        """⑧真实场景互证（standalone 侧）：产物带两脚本，全文无 orca 字样。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root, "standalone")
+            base = root / "seats/standalone/coordinator/.agents/skills/orchestrating-plans"
+            self.assertTrue((base / "scripts/worktree-open").is_file())
+            self.assertTrue((base / "scripts/worktree-close").is_file())
+            seats = root / "seats/standalone"
+            hits = []
+            for path in sorted(seats.rglob("*")):
+                if not path.is_file() or "__pycache__" in path.parts:
+                    continue
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if re.search(r"\borca\b", text, re.IGNORECASE):
+                    hits.append(path.relative_to(root).as_posix())
+            self.assertEqual(hits, [], "standalone 产物混入 orca 字样")
 
 
 if __name__ == "__main__":

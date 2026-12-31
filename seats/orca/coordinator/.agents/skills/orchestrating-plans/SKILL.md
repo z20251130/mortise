@@ -91,7 +91,7 @@ digraph process {
 会话记忆熬不过上下文压缩。真实会话里，丢了位置的统筹者曾把整段已完成的任务序列重新交工一遍——这是观察到过的最贵失败。进度记在台账文件里，不能只记在待办清单里。
 
 - **每个计划拥有一个计划草稿夹：** 在你的仓库内按绝对路径运行 `bash <本技能目录>/scripts/plan-workspace PLAN_FILE`——它打印 `<repo>/.mortise/workspace/<plan-slug>/`，本计划的全部工件都以它为家：台账、简报、报告、审查包（该目录自带 git 忽略）。别的计划的目录永远轮不到你读写。
-- **工作目录：** 需求住在 worktree 里时，plan-workspace/task-brief/task-tick/review-package 一律带 `-C DIR` 运行（DIR 为该需求的 worktree 目录），requirement-track 的定位与交接给其他岗位的需求夹路径都用该 worktree 下的绝对路径；选了主目录则一切照旧。worktree 的生命周期见 [references/worktrees.md](references/worktrees.md)。
+- **工作目录：** 需求住在 worktree 里时，plan-workspace/task-brief/task-tick/review-package 一律带 `-C DIR` 运行（DIR 为该需求的 worktree 目录），requirement-track 的定位与交接给其他岗位的需求夹路径都用该 worktree 下的绝对路径；选了主目录则一切照旧。worktree 的生命周期见 [references/worktrees.md](references/worktrees.md)（本包所属场景提供；没有就不问、照旧在主目录做）。
 - 到 `<workspace>/progress.md` 查这个计划的台账。若已存在，先读 [references/resuming.md](references/resuming.md) 再做任何其他事：它会告诉你这是谁的台账、从哪里恢复。
 - 创建台账，首行写明身份：`# Plan ledger — plan: <plan file path>`。
 - 把 Task 1 交给执行角色之前，先把提交方式写进台账：`Commit mode: auto`（过审后直接提交）或 `Commit mode: ask`（每笔都问过人类伙伴再提交）。交接时没定，就先问一句，记下来再开工。
@@ -105,7 +105,7 @@ digraph process {
 
 **按需 UX 规格环节**（界面类需求才做，先于下段的记账联动）：计划涉及用户可见图形界面（Web/移动/桌面页面、交互组件、可视化看板）或复杂交互式界面（多步 CLI/TUI 流程）时触发；纯后端 API、批处理脚本、内部重构、纯配置或纯文档需求自动跳过；人类明确要求跳过时同样跳过，并在 `spec.md` 注明。需求梳理师回执定稿、卡片处「待排计划」后，先委派 `UX 设计师`（传入业务目标与目标仓库路径），指定规格落于 `<需求夹>/ux-spec.md`、静态原型落于 `<需求夹>/assets/`（非 Git 仓库跳过建档时落于 `spec.md` 同级目录）；把 `ux-spec.md`（及静态原型）带回人类确认，有修改发回 `UX 设计师` 原地修订；确认后在 Git 仓库内执行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:ux-spec.md`（有静态原型则执行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:assets/<文件名>`），并确认 `spec.md` 显式引用 `ux-spec.md` 而不重复誊抄，随后把 `spec.md` 与 `ux-spec.md` 一并交给 `architect` 写实施计划。
 
-把 Task 1 交给执行角色之前，先读 [references/preflight.md](references/preflight.md) 并执行它描述的冲突扫描。扫描的表格和裁定都进台账。然后联动记账：需求夹仍处「待排计划」态时，先按绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 计划就绪`（夹根已有 plan.md 就顺手自动挂载）；若需求夹已处「待开发」但夹根的 `plan.md` 尚未挂入卡片产物段，先补跑一次 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:plan.md`；再运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 进开发`。用户自带的存量计划（无需求夹、无卡片）不记账，台账记一行说明即可，不视作失败。
+把 Task 1 交给执行角色之前，先读 [references/preflight.md](references/preflight.md) 并执行它描述的冲突扫描。扫描的表格和裁定都进台账。然后联动记账：需求夹仍处「待排计划」态时，先按绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 计划就绪`（夹根已有 plan.md 就顺手自动挂载）；若需求夹已处「待开发」但夹根的 `plan.md` 尚未挂入卡片产物段，先补跑一次 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 产物:plan.md`；再运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 进开发`——需求住 worktree 时，这些 requirement-track 调用带 `-C DIR` 前缀（DIR 为该需求的 worktree 目录）。用户自带的存量计划（无需求夹、无卡片）不记账，台账记一行说明即可，不视作失败。
 
 ## 脚本速查
 
@@ -115,8 +115,7 @@ digraph process {
 | --- | --- | --- |
 | 仓库根 | `bash <本技能目录>/scripts/plan-repo [--with-commit]` → 打印仓库顶层路径 | 非仓库/无提交 exit 2 |
 | 计划草稿夹 | `bash <本技能目录>/scripts/plan-workspace [-C DIR] PLAN_FILE` → 打印 `<repo>/.mortise/workspace/<slug>` | 文件缺失或 URL exit 2 |
-| 新开/接上 worktree | `bash <本技能目录>/scripts/worktree-open [-C DIR] <需求夹名> [--path DIR] [--branch <分支>] [--base <起点>] [--dry-run]` → stdout 打 worktree、branch、base（接上时加 ahead、behind） | 参数/环境错 exit 2，git 拒绝 exit 3 |
-| 关闭并清理 worktree | `bash <本技能目录>/scripts/worktree-close [-C DIR] WORKTREE [--delete-branch] [--force]` → stdout 打 closed 与 branch-deleted/branch-kept/branch-none 之一 | 同上 |
+| worktree 开与关 | 见 references/worktrees.md（本包所属场景提供；没有就不问、照旧在主目录做） | 命令与失败语义由场景文件载明 |
 | 任务切片 | `bash <本技能目录>/scripts/task-brief [-C DIR] PLAN_FILE TASK_ID [OUTFILE]` | 参数错 exit 2 / 无该任务 exit 3 / 未闭合围栏 exit 4 |
 | 计划翻勾 | `bash <本技能目录>/scripts/task-tick [-C DIR] PLAN_FILE TASK_ID` | 参数/文件错 exit 2 / 未命中 exit 3（不改文件） |
 | 未提交审查包 | `bash <本技能目录>/scripts/review-package [-C DIR] --uncommitted PLAN_FILE BASE_REF [OUTFILE]` → stdout 打印 `snapshot: <40位TreeSHA>` | 参数/引用错 exit 2 / 零差异 exit 3 |

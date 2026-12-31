@@ -354,6 +354,17 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
                 expected = files_under(src_skills / skill.name)
                 if rid == "coordinator" and skill.name == "orchestrating-plans":
                     expected["references/role-roster.md"] = rendered[roster_key]
+                    # 场景叠加：orca 场景地盘的文件按相对路径并入期望树（与构建器
+                    # 的叠加规则一致）。
+                    scene_dir = (
+                        MORTISE_ROOT / "src/scenarios/orca/skills/orchestrating-plans"
+                    )
+                    if scene_dir.is_dir():
+                        for p in sorted(scene_dir.rglob("*")):
+                            if p.is_file() and "__pycache__" not in p.parts:
+                                expected[p.relative_to(scene_dir).as_posix()] = (
+                                    p.read_bytes()
+                                )
                 self.assertEqual(files_under(skill), expected, f"{rid}/{skill.name}")
         for script in sorted(src_skills.glob("*/scripts/*")):
             if not script.is_file():

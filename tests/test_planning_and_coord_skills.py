@@ -1,5 +1,5 @@
 """Planning & coordination skill tests: the seven planning/coordination skill
-modules and the eight orchestrating-plans references.
+modules and the seven orchestrating-plans references.
 
 Covers the builder's SKILL.md frontmatter contract (``name`` +
 ``description`` only, description opens with the bootstrap prefix,
@@ -51,7 +51,6 @@ ORCH_REFS = (
     "handling-reports",
     "resuming",
     "final-review",
-    "worktrees",
 )
 
 REL_FILES = tuple(
@@ -76,6 +75,15 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         path = SKILLS / "orchestrating-plans" / "references" / f"{ref}.md"
         if not path.is_file():
             self.fail(f"缺少编排参考文件: {path}")
+        return path.read_text(encoding="utf-8")
+
+    def _scenario_wt_text(self, target: str) -> str:
+        path = (
+            MORTISE_ROOT / "src" / "scenarios" / target
+            / "skills/orchestrating-plans/references/worktrees.md"
+        )
+        if not path.is_file():
+            self.fail(f"缺少场景 worktrees 文件: {path}")
         return path.read_text(encoding="utf-8")
 
     # ---------- Step 1 契约：frontmatter 与体积预算 + 全量净化 ----------
@@ -165,20 +173,25 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         self.assertIn("交接单", tr)
 
     def test_tracking_requirements_asks_where_to_work_before_filing(self):
-        """建档先问在哪儿做（需求 20261231121304）：建档块之前有「先问三选一」
-        问询段——git 仓才问，worktree-open --dry-run 预演目录/分支/起点亮给业主，
-        主目录直接做/新开 worktree/指定已有目录或分支三选一，建好后一律带 -C，
-        修订轮开场同样问。"""
+        """建档先问在哪儿做（需求 20261231121304 修订轮 2）：建档块之前有「先问
+        三选一」问询段——开场先判定 orchestrating-plans 的
+        references/worktrees.md（本包所属场景提供）在不在：不在＝本包场景没提供
+        worktree，不问、照旧在主目录建档；在＝git 仓才问三选一（主目录直接做/
+        新开/用已有），选 worktree 后一律带 -C，修订轮开场同样问。具体命令与
+        第 2 项亮什么由场景文件载明。"""
         tr = self._skill_text("tracking-requirements")
         for token in (
-            "bash <orchestrating-plans 技能目录>/scripts/worktree-open",
-            "--dry-run",
+            "references/worktrees.md",
+            "本包所属场景提供",
             "主目录直接做",
             "新开",
             "修订轮",
             "-C",
         ):
             self.assertIn(token, tr, f"tracking-requirements 缺建档先问要素: {token}")
+        self.assertIn(
+            "不问、照旧", tr, "tracking-requirements 缺「场景文件缺失时不问、照旧」的行为"
+        )
         self.assertLess(
             tr.index("先问在哪儿做"),
             tr.index("**建档——新需求开场的第一动作"),
@@ -278,22 +291,37 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
             )
 
     def test_orchestrating_plans_worktree_docs_and_draft_folder_wording(self):
-        """worktree 生命周期接入（需求 20261231121304）：orchestrating-plans 文档族的
-        「工作区」清零、改称「计划草稿夹」；SKILL.md 速查表带 worktree-open/close
-        两脚本行；worktrees.md 覆盖生命周期关键词（退出码、撞名、恢复）。
-        """
+        """worktree 生命周期接入（需求 20261231121304 修订轮 2）：orchestrating-plans
+        文档族的「工作区」清零、改称「计划草稿夹」；SKILL.md 速查表 worktree 两脚本
+        行收敛为一条指引，指向 references/worktrees.md（本包所属场景提供）；具体
+        建删命令与失败语义迁入两份场景文件——standalone 版覆盖退出码/撞名/恢复与
+        standalone 场景归属，orca 版覆盖模式判定（repo list）、字段名
+        （displayName/branchDeleted）、--parent-worktree、登记为 Orca 项目、
+        问询只报名字、不在 worktree 里起 agent 与侧栏可见。"""
         orch = self._skill_text("orchestrating-plans")
         self.assertNotIn("工作区", orch, "orchestrating-plans/SKILL.md 不得再称「工作区」")
         self.assertIn("计划草稿夹", orch, "orchestrating-plans/SKILL.md 须改称「计划草稿夹」")
-        self.assertIn("<本技能目录>/scripts/worktree-open", orch)
-        self.assertIn("<本技能目录>/scripts/worktree-close", orch)
+        self.assertIn("references/worktrees.md", orch)
+        self.assertIn("本包所属场景提供", orch)
         for ref in ("final-review", "resuming"):
             text = self._ref_text(ref)
             self.assertNotIn("工作区", text, f"{ref}.md 不得再称「工作区」")
             self.assertIn("计划草稿夹", text, f"{ref}.md 须改称「计划草稿夹」")
-        wt = self._ref_text("worktrees")
-        for token in ("退出码", "撞名", "恢复"):
-            self.assertIn(token, wt, f"worktrees.md 缺关键词: {token}")
+        standalone = self._scenario_wt_text("standalone")
+        for token in ("退出码", "撞名", "恢复", "standalone 场景"):
+            self.assertIn(token, standalone, f"standalone worktrees.md 缺关键词: {token}")
+        orca = self._scenario_wt_text("orca")
+        for token in (
+            "repo list",
+            "displayName",
+            "branchDeleted",
+            "--parent-worktree",
+            "登记为 Orca 项目",
+            "只报名字",
+            "起 agent",
+            "侧栏",
+        ):
+            self.assertIn(token, orca, f"orca worktrees.md 缺关键词: {token}")
 
     # ---------- spec §6.2.6：finishing-a-development-branch ----------
 
@@ -318,12 +346,14 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         self.assertIn("requirement-track", text)
         for ev in ("待交付", "交付", "废弃"):
             self.assertIn(ev, text)
-        # worktree 场景四出口清理（全局净化扫描之外点名复核）
-        self.assertIn("worktree-close", text)
+        # worktree 场景四出口清理：删法由场景文件载明（全局净化扫描之外点名复核）
+        self.assertIn("references/worktrees.md", text)
+        self.assertIn("本包所属场景提供", text)
         self.assertIn("git rev-parse --show-toplevel", text)
         self.assertIn("git worktree list", text)
-        self.assertIn("--force", text)
-        self.assertIn("--delete-branch", text)
+        # BUG-007 销账：丢弃确认清单列出 worktree 目录及其中未提交的改动
+        self.assertIn("worktree 目录", text)
+        self.assertIn("未提交", text)
         # 宿主专有 worktree 工具词仍然零出现
         for banned in ("using-git-worktrees", "EnterWorktree", "WorktreeCreate", ".worktrees"):
             self.assertNotIn(banned, text)
