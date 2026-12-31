@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the Mortise plan-orchestration scripts: plan-repo, plan-workspace,
-# task-brief, task-tick, review-package, worktree-open.
+# task-brief, task-tick, review-package, worktree-open, worktree-close.
 #
 # Each scenario runs against its own temporary Git repository (mktemp -d,
 # removed on exit) and pins exit codes and edge behavior from the spec,
@@ -91,7 +91,7 @@ main() {
     echo "=== Mortise orchestration scripts ==="
 
     # RED guard: every script must exist.
-    for s in plan-repo plan-workspace task-brief task-tick review-package worktree-open; do
+    for s in plan-repo plan-workspace task-brief task-tick review-package worktree-open worktree-close; do
         if [ -f "$SCRIPTS/$s" ]; then
             pass "script exists: $s"
         else
@@ -1061,6 +1061,157 @@ PLAN
     else
         fail "branch already checked out elsewhere exits 3 with git's raw output, creates nothing" "exit: $RC, out: $OUT"
     fi
+
+    # ------------------------------------------------------------------
+    # Scenario 7: worktree-close — close/delete-branch/--force/kept/detached.
+    # Every worktree under test is built with worktree-open, the same way
+    # the script's real callers do; each group gets its own temporary
+    # repository so cleanup removes everything.
+    # ------------------------------------------------------------------
+
+    # ① normal close: the branch is committed and merged back into main,
+    # so --delete-branch removes both the worktree directory and the
+    # branch; stdout is exactly the fixed two contract lines.
+    WTC_A="$TEST_ROOT/wtclose-a/repo"
+    mk_wtrepo "$WTC_A"
+    run "$WTC_A" "$SCRIPTS/worktree-open" 2026-12-31_close
+    WTC_A_WT="$(physical_path "$TEST_ROOT/wtclose-a/repo-worktrees/2026-12-31_close")"
+    git -C "$WTC_A_WT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit --allow-empty -qm wt-commit
+    git -C "$WTC_A" merge -q --ff-only req/2026-12-31_close
+    run "$WTC_A" "$SCRIPTS/worktree-close" -C "$WTC_A" "$WTC_A_WT" --delete-branch
+    exp="$(printf 'closed\t%s\nbranch-deleted\treq/2026-12-31_close' "$WTC_A_WT")"
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "$exp" ] \
+        && [ ! -e "$WTC_A_WT" ] \
+        && ! git -C "$WTC_A" show-ref --verify -q refs/heads/req/2026-12-31_close; then
+        pass "worktree-close --delete-branch removes the merged worktree and branch, prints the two contract lines"
+    else
+        fail "worktree-close --delete-branch removes the merged worktree and branch, prints the two contract lines" "exit: $RC, out: $OUT"
+    fi
+
+    # ② a dirty worktree without --force is a git-fact rejection (exit 3);
+    # the directory and its registration stay in place, nothing removed.
+    WTC_B="$TEST_ROOT/wtclose-b/repo"
+    mk_wtrepo "$WTC_B"
+    run "$WTC_B" "$SCRIPTS/worktree-open" 2026-12-31_dirty
+    WTC_B_WT="$(physical_path "$TEST_ROOT/wtclose-b/repo-worktrees/2026-12-31_dirty")"
+    printf 'dirty change\n' > "$WTC_B_WT/dirty.txt"
+    run "$WTC_B" "$SCRIPTS/worktree-close" -C "$WTC_B" "$WTC_B_WT"
+    if [ "$RC" -eq 3 ] && [ -d "$WTC_B_WT" ] \
+        && git -C "$WTC_B" worktree list | grep -q "2026-12-31_dirty" \
+        && ! printf '%s' "$OUT" | grep -q '^closed'; then
+        pass "dirty worktree without --force exits 3 and stays in place"
+    else
+        fail "dirty worktree without --force exits 3 and stays in place" "exit: $RC, out: $OUT"
+    fi
+
+    # ③ --force removes the dirty worktree; without --delete-branch the
+    # branch survives and is reported as branch-kept.
+    run "$WTC_B" "$SCRIPTS/worktree-close" -C "$WTC_B" "$WTC_B_WT" --force
+    if [ "$RC" -eq 0 ] && [ ! -e "$WTC_B_WT" ] \
+        && ! git -C "$WTC_B" worktree list | grep -q "2026-12-31_dirty" \
+        && git -C "$WTC_B" show-ref --verify -q refs/heads/req/2026-12-31_dirty \
+        && [ "$(field_of branch-kept)" = "req/2026-12-31_dirty" ]; then
+        pass "--force removes the dirty worktree, keeps the branch, reports branch-kept"
+    else
+        fail "--force removes the dirty worktree, keeps the branch, reports branch-kept" "exit: $RC, out: $OUT"
+    fi
+
+    # ④ --delete-branch against a branch with commits main does not have:
+    # the worktree is still removed, the branch is kept (exit 3) and git's
+    # own refusal is pasted (LC_ALL=C pins the message language).
+    WTC_C="$TEST_ROOT/wtclose-c/repo"
+    mk_wtrepo "$WTC_C"
+    run "$WTC_C" "$SCRIPTS/worktree-open" 2026-12-31_unmerged
+    WTC_C_WT="$(physical_path "$TEST_ROOT/wtclose-c/repo-worktrees/2026-12-31_unmerged")"
+    git -C "$WTC_C_WT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit --allow-empty -qm ahead-of-main
+    LC_ALL=C run "$WTC_C" "$SCRIPTS/worktree-close" -C "$WTC_C" "$WTC_C_WT" --delete-branch
+    if [ "$RC" -eq 3 ] && [ ! -e "$WTC_C_WT" ] \
+        && git -C "$WTC_C" show-ref --verify -q refs/heads/req/2026-12-31_unmerged \
+        && [ "$(field_of branch-kept)" = "req/2026-12-31_unmerged" ] \
+        && printf '%s' "$OUT" | grep -q 'not fully merged'; then
+        pass "unmerged branch with --delete-branch exits 3, keeps the branch, pastes git's raw output"
+    else
+        fail "unmerged branch with --delete-branch exits 3, keeps the branch, pastes git's raw output" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑤ --delete-branch --force discards the unmerged branch via -D; the
+    # commit ahead of main is what makes plain -d refuse, so a successful
+    # deletion here proves the forced deletion path ran.
+    WTC_D="$TEST_ROOT/wtclose-d/repo"
+    mk_wtrepo "$WTC_D"
+    run "$WTC_D" "$SCRIPTS/worktree-open" 2026-12-31_force
+    WTC_D_WT="$(physical_path "$TEST_ROOT/wtclose-d/repo-worktrees/2026-12-31_force")"
+    git -C "$WTC_D_WT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit --allow-empty -qm unmerged-work
+    run "$WTC_D" "$SCRIPTS/worktree-close" -C "$WTC_D" "$WTC_D_WT" --delete-branch --force
+    if [ "$RC" -eq 0 ] && [ ! -e "$WTC_D_WT" ] \
+        && ! git -C "$WTC_D" show-ref --verify -q refs/heads/req/2026-12-31_force \
+        && [ "$(field_of branch-deleted)" = "req/2026-12-31_force" ]; then
+        pass "--force --delete-branch discards an unmerged branch (git branch -D)"
+    else
+        fail "--force --delete-branch discards an unmerged branch (git branch -D)" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑥ a detached-HEAD worktree closes cleanly: branch-none, exit 0, and
+    # the branch the worktree was opened on survives untouched.
+    WTC_E="$TEST_ROOT/wtclose-e/repo"
+    mk_wtrepo "$WTC_E"
+    run "$WTC_E" "$SCRIPTS/worktree-open" 2026-12-31_detach
+    WTC_E_WT="$(physical_path "$TEST_ROOT/wtclose-e/repo-worktrees/2026-12-31_detach")"
+    git -C "$WTC_E_WT" checkout -q --detach
+    run "$WTC_E" "$SCRIPTS/worktree-close" -C "$WTC_E" "$WTC_E_WT"
+    exp="$(printf 'closed\t%s\nbranch-none\t-' "$WTC_E_WT")"
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "$exp" ] && [ ! -e "$WTC_E_WT" ] \
+        && git -C "$WTC_E" show-ref --verify -q refs/heads/req/2026-12-31_detach; then
+        pass "detached-HEAD worktree closes with branch-none, exit 0, branch untouched"
+    else
+        fail "detached-HEAD worktree closes with branch-none, exit 0, branch untouched" "exit: $RC, out: $OUT"
+    fi
+
+    # ⑦ targets that cannot form a valid request (exit 2): a plain
+    # directory, the main working tree itself, a foreign repository —
+    # none of them may be touched. Malformed requests exit 2 as well.
+    WTC_F="$TEST_ROOT/wtclose-f/repo"
+    mk_wtrepo "$WTC_F"
+    mkdir -p "$TEST_ROOT/wtclose-f/plain"
+    printf 'keep\n' > "$TEST_ROOT/wtclose-f/plain/marker.txt"
+    WTC_F_OTHER="$TEST_ROOT/wtclose-f/other"
+    mk_wtrepo "$WTC_F_OTHER"
+
+    run "$WTC_F" "$SCRIPTS/worktree-close" -C "$WTC_F" "$TEST_ROOT/wtclose-f/plain"
+    if [ "$RC" -eq 2 ] && [ "$(cat "$TEST_ROOT/wtclose-f/plain/marker.txt")" = "keep" ] \
+        && [ ! -e "$TEST_ROOT/wtclose-f/plain/.git" ]; then
+        pass "a plain directory is not a worktree of this repository: exit 2, untouched"
+    else
+        fail "a plain directory is not a worktree of this repository: exit 2, untouched" "exit: $RC, out: $OUT"
+    fi
+
+    run "$WTC_F" "$SCRIPTS/worktree-close" -C "$WTC_F" "$WTC_F"
+    [ "$RC" -eq 2 ] && pass "closing the main working tree exits 2" \
+        || fail "closing the main working tree exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTC_F" "$SCRIPTS/worktree-close" -C "$WTC_F" "$WTC_F_OTHER"
+    if [ "$RC" -eq 2 ] && [ -d "$WTC_F_OTHER" ] \
+        && [ "$(git -C "$WTC_F_OTHER" worktree list | wc -l)" -eq 1 ]; then
+        pass "a foreign repository path exits 2 and stays untouched"
+    else
+        fail "a foreign repository path exits 2 and stays untouched" "exit: $RC, out: $OUT"
+    fi
+
+    run "$WTC_F" "$SCRIPTS/worktree-close"
+    [ "$RC" -eq 2 ] && pass "missing WORKTREE argument exits 2" \
+        || fail "missing WORKTREE argument exits 2" "exit: $RC, out: $OUT"
+
+    run "$WTC_F" "$SCRIPTS/worktree-close" "$WTC_F" --nope
+    [ "$RC" -eq 2 ] && pass "unknown option exits 2" \
+        || fail "unknown option exits 2" "exit: $RC, out: $OUT"
+
+    run "$TEST_ROOT" "$SCRIPTS/worktree-close" -C "$TEST_ROOT/no-such-dir" "$WTC_F"
+    [ "$RC" -eq 2 ] && pass "worktree-close -C with a missing directory exits 2" \
+        || fail "worktree-close -C with a missing directory exits 2" "exit: $RC, out: $OUT"
+
+    run "$TEST_ROOT/plain" "$SCRIPTS/worktree-close" "$WTC_F"
+    [ "$RC" -eq 2 ] && pass "worktree-close run outside any git repository exits 2" \
+        || fail "worktree-close run outside any git repository exits 2" "exit: $RC, out: $OUT"
 
     echo ""
     if [ "$FAILURES" -ne 0 ]; then

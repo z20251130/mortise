@@ -91,14 +91,14 @@ Expected: PASS——全部场景绿（含既有 plan-repo/plan-workspace/task-br
 - Consumes: Task 2 的退出码政策与输出房式（同款 `键<TAB>值`、2/3 语义）。
 - Produces（Task 7/9 消费）：CLI 契约 `bash <本技能目录>/scripts/worktree-close [-C DIR] <worktree 目录> [--delete-branch] [--force]`；stdout 固定两行——`closed<TAB><被移除的绝对路径>` ＋ `branch-deleted<TAB><分支名>` / `branch-kept<TAB><分支名>` / `branch-none<TAB>-` 之一。
 
-- [ ] **Step 1: 写失败场景。** 新增场景组（临时仓，先用 Task 2 的 `worktree-open` 造 worktree）：①正常关闭——进 worktree 提交一笔、回主目录合并，`worktree-close -C <主目录> <目录> --delete-branch` → 退出 0，目录消失、分支消失，stdout 含 `closed` 与 `branch-deleted`；②脏拒绝——worktree 有未提交改动、不加 `--force` → 退出 3 且目录仍在；③`--force` 移除脏 worktree → 退出 0 且目录消失；④未合并保留——分支上有主目录没有的提交，`--delete-branch` 不加 `--force` → 退出 3、分支仍在，stdout 含 `branch-kept`，stderr 含 git 原始输出；⑤`--force --delete-branch` → 分支强制删除（`branch-deleted`）；⑥游离 HEAD——在 worktree 里 `git checkout --detach` 后关闭 → 退出 0、stdout 含 `branch-none`；⑦目标不是本仓 worktree（普通目录/主工作树/别仓路径）→ 退出 2。
-- [ ] **Step 2: 跑一遍，确认它失败。**
+- [x] **Step 1: 写失败场景。** 新增场景组（临时仓，先用 Task 2 的 `worktree-open` 造 worktree）：①正常关闭——进 worktree 提交一笔、回主目录合并，`worktree-close -C <主目录> <目录> --delete-branch` → 退出 0，目录消失、分支消失，stdout 含 `closed` 与 `branch-deleted`；②脏拒绝——worktree 有未提交改动、不加 `--force` → 退出 3 且目录仍在；③`--force` 移除脏 worktree → 退出 0 且目录消失；④未合并保留——分支上有主目录没有的提交，`--delete-branch` 不加 `--force` → 退出 3、分支仍在，stdout 含 `branch-kept`，stderr 含 git 原始输出；⑤`--force --delete-branch` → 分支强制删除（`branch-deleted`）；⑥游离 HEAD——在 worktree 里 `git checkout --detach` 后关闭 → 退出 0、stdout 含 `branch-none`；⑦目标不是本仓 worktree（普通目录/主工作树/别仓路径）→ 退出 2。
+- [x] **Step 2: 跑一遍，确认它失败。**
 
 Run: `bash tests/test_orchestration_scripts.sh`
 Expected: FAIL——新场景全红（脚本缺失）；既有场景仍绿。
 
-- [ ] **Step 3: 实现脚本。** `-C` 处理、仓合法性、房式同 Task 2。校验顺序（全部通过才动手）：参数齐备（缺 `<worktree 目录>` 退出 2）→ 目标解析为绝对路径 → 属于 `-C` 仓的 worktree 清单且非主工作树（否则退出 2）→ 脏检查 `git -C <目录> status --porcelain` 非空且未给 `--force` → 退出 3。动手：先 `git -C <目录> branch --show-current` 记下分支名（空＝游离）→ `git -C <主目录> worktree remove <目录>`（给了 `--force` 则加 `--force`）→ 打 `closed` 行 → 分支行：无分支打 `branch-none<TAB>-`；有分支且给了 `--delete-branch` 时用 `git branch -d`（`--force` 时 `-D`）删，删除成功打 `branch-deleted<TAB><分支名>`，未合并被拒打 `branch-kept<TAB><分支名>`、stderr 透传 git 输出、退出 3；未给 `--delete-branch` 打 `branch-kept<TAB><分支名>`、退出 0。分支保留是安全方向的落空，不算半成品（校验都在移除之前完成）。
-- [ ] **Step 4: 运行验证并确认通过。**
+- [x] **Step 3: 实现脚本。** `-C` 处理、仓合法性、房式同 Task 2。校验顺序（全部通过才动手）：参数齐备（缺 `<worktree 目录>` 退出 2）→ 目标解析为绝对路径 → 属于 `-C` 仓的 worktree 清单且非主工作树（否则退出 2）→ 脏检查 `git -C <目录> status --porcelain` 非空且未给 `--force` → 退出 3。动手：先 `git -C <目录> branch --show-current` 记下分支名（空＝游离）→ `git -C <主目录> worktree remove <目录>`（给了 `--force` 则加 `--force`）→ 打 `closed` 行 → 分支行：无分支打 `branch-none<TAB>-`；有分支且给了 `--delete-branch` 时用 `git branch -d`（`--force` 时 `-D`）删，删除成功打 `branch-deleted<TAB><分支名>`，未合并被拒打 `branch-kept<TAB><分支名>`、stderr 透传 git 输出、退出 3；未给 `--delete-branch` 打 `branch-kept<TAB><分支名>`、退出 0。分支保留是安全方向的落空，不算半成品（校验都在移除之前完成）。
+- [x] **Step 4: 运行验证并确认通过。**
 
 Run: `python3 scripts/build.py && bash tests/test_orchestration_scripts.sh`
 Expected: PASS——全部场景绿，零回归。
