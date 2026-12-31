@@ -93,6 +93,8 @@ class ReadmeTests(unittest.TestCase):
             "九个岗位",
             "九个角色速查",
             "除统筹官外的各专业岗位 Bot 均可直接对话独立使用",
+            "<主目录父目录>/<仓库名>-worktrees/<需求夹名>",
+            "--external-worktree-visibility show",
         ):
             self.assertIn(needle, text, needle)
         for rid in ROLE_IDS:

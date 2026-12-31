@@ -215,14 +215,14 @@ Expected: PASS——收尾测试新断言全绿；R4b/R4 扫描不红（finishin
 - Consumes: 无（引用 Task 2/3/6 确立的目录与分支约定字面）。
 - Produces: README 含 worktree 约定句与可见性句；AGENTS.md 第 4 条为「worktree 只归统筹官」文本。
 
-- [ ] **Step 1: 写失败锚点。** `test_readme.py` 的 `test_readme_install_section_is_complete` 必含清单追加两个锚点：`<主目录父目录>/<仓库名>-worktrees/<需求夹名>`（目录与分支约定句）与 `--external-worktree-visibility show`（可见性句）。
-- [ ] **Step 2: 跑一遍，确认它失败。**
+- [x] **Step 1: 写失败锚点。** `test_readme.py` 的 `test_readme_install_section_is_complete` 必含清单追加两个锚点：`<主目录父目录>/<仓库名>-worktrees/<需求夹名>`（目录与分支约定句）与 `--external-worktree-visibility show`（可见性句）。
+- [x] **Step 2: 跑一遍，确认它失败。**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py" -v`
 Expected: FAIL——两个锚点不在 README。
 
-- [ ] **Step 3: 改 README 与 AGENTS.md。** 「日常使用」段末加两句：接新需求时目标仓库是 git 仓的话统筹官先问在哪里做（主目录直接做 / 新开一个 worktree / 指定已有目录或分支），选后两者时整条需求（文档＋代码）都在该 worktree 里，目录 `<主目录父目录>/<仓库名>-worktrees/<需求夹名>`、分支 `req/<需求夹名>`，交付合并后自动清理；Orca 侧边栏只显示它自己建的 worktree，要让 Mortise 建的也显示，把该项目的外部 worktree 可见性设为显示一次即可（`orca repo set --repo <项目> --external-worktree-visibility show`）。「本地台账看板」节加一句：需求住在 worktree 里时，从那个目录启动看板才看得到它的卡。AGENTS.md 红线 4 整条替换为：「worktree 只归统筹官：建、删、检出 worktree 的规则与命令只出现在统筹官岗位包；其余 8 个岗位包不提 worktree；任何岗位都不得出现宿主专有的 worktree 工具词或隐藏目录 `.worktrees`。」（README/AGENTS 不在红线扫描范围，含字面安全；不得引入 `--chat`/`Home Chat` 字样。）
-- [ ] **Step 4: 运行验证并确认通过。**
+- [x] **Step 3: 改 README 与 AGENTS.md。** 「日常使用」段末加两句：接新需求时目标仓库是 git 仓的话统筹官先问在哪里做（主目录直接做 / 新开一个 worktree / 指定已有目录或分支），选后两者时整条需求（文档＋代码）都在该 worktree 里，目录 `<主目录父目录>/<仓库名>-worktrees/<需求夹名>`、分支 `req/<需求夹名>`，交付合并后自动清理；Orca 侧边栏只显示它自己建的 worktree，要让 Mortise 建的也显示，把该项目的外部 worktree 可见性设为显示一次即可（`orca repo set --repo <项目> --external-worktree-visibility show`）。「本地台账看板」节加一句：需求住在 worktree 里时，从那个目录启动看板才看得到它的卡。AGENTS.md 红线 4 整条替换为：「worktree 只归统筹官：建、删、检出 worktree 的规则与命令只出现在统筹官岗位包；其余 8 个岗位包不提 worktree；任何岗位都不得出现宿主专有的 worktree 工具词或隐藏目录 `.worktrees`。」（README/AGENTS 不在红线扫描范围，含字面安全；不得引入 `--chat`/`Home Chat` 字样。）
+- [x] **Step 4: 运行验证并确认通过。**
 
 Run: `python3 -m unittest discover -s tests -p "test_readme.py" -v`
 Expected: PASS——README 全部锚点与计数断言绿。
