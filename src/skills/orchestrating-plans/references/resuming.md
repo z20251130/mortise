@@ -1,6 +1,6 @@
 # 从既有台账恢复
 
-orchestrating-plans 的一部分。本计划的工作区 `<workspace>/progress.md` 已有一份台账。
+orchestrating-plans 的一部分。本计划的计划草稿夹 `<workspace>/progress.md` 已有一份台账。
 
 台账首行点名的是你的计划文件，那么带 `Task <N>: complete` 行的任务就是 DONE——不要重新交接；从第一个没有该行的任务恢复。台账最后一行是修复轮、任务正处于循环中途：从下一轮恢复循环。台账首行点名的是别的计划文件——那是别的计划的进度：留在原地别动，自己全新起一份。
 

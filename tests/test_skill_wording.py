@@ -70,6 +70,8 @@ class SkillWordingTests(unittest.TestCase):
         ops = (SRC_ROOT / "skills/orchestrating-plans/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("<本技能目录>/scripts/task-brief", ops)
         self.assertIn("<本技能目录>/scripts/review-package", ops)
+        self.assertIn("<本技能目录>/scripts/worktree-open", ops)
+        self.assertIn("<本技能目录>/scripts/worktree-close", ops)
         self.assertIn("<tracking-requirements 技能目录>/scripts/requirement-track", ops)
         self.assertIn("<tracking-issues 技能目录>/scripts/issue-track", ops)
         self.assertNotIn("…/scripts/", ops)

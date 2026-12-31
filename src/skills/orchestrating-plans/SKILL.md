@@ -90,13 +90,14 @@ digraph process {
 
 会话记忆熬不过上下文压缩。真实会话里，丢了位置的统筹者曾把整段已完成的任务序列重新交工一遍——这是观察到过的最贵失败。进度记在台账文件里，不能只记在待办清单里。
 
-- **每个计划拥有一个工作区：** 在你的仓库内按绝对路径运行 `bash <本技能目录>/scripts/plan-workspace PLAN_FILE`——它打印 `<repo>/.mortise/workspace/<plan-slug>/`，本计划的全部工件都以它为家：台账、简报、报告、审查包（该目录自带 git 忽略）。别的计划的目录永远轮不到你读写。
+- **每个计划拥有一个计划草稿夹：** 在你的仓库内按绝对路径运行 `bash <本技能目录>/scripts/plan-workspace PLAN_FILE`——它打印 `<repo>/.mortise/workspace/<plan-slug>/`，本计划的全部工件都以它为家：台账、简报、报告、审查包（该目录自带 git 忽略）。别的计划的目录永远轮不到你读写。
+- **工作目录：** 需求住在 worktree 里时，plan-workspace/task-brief/task-tick/review-package 一律带 `-C DIR` 运行（DIR 为该需求的 worktree 目录），requirement-track 的定位与交接给其他岗位的需求夹路径都用该 worktree 下的绝对路径；选了主目录则一切照旧。worktree 的生命周期见 [references/worktrees.md](references/worktrees.md)。
 - 到 `<workspace>/progress.md` 查这个计划的台账。若已存在，先读 [references/resuming.md](references/resuming.md) 再做任何其他事：它会告诉你这是谁的台账、从哪里恢复。
 - 创建台账，首行写明身份：`# Plan ledger — plan: <plan file path>`。
 - 把 Task 1 交给执行角色之前，先把提交方式写进台账：`Commit mode: auto`（过审后直接提交）或 `Commit mode: ask`（每笔都问过人类伙伴再提交）。交接时没定，就先问一句，记下来再开工。
 - 记下全分支起点：`git rev-parse HEAD` 存为 MERGE_BASE——终审审查包以它为区间起点。
 - 台账是你的恢复地图：它点名的 commit 就算你的上下文已不记得创建过，也仍存在于 git 里。压缩之后，信台账和 `git log`，别信你自己的回忆。
-- `git clean -fdx` 会毁掉工作区（它是被 git 忽略的临时目录）；真发生了，从 `git log` 恢复。
+- `git clean -fdx` 会毁掉计划草稿夹（它是被 git 忽略的临时目录）；真发生了，从 `git log` 恢复。
 
 通读一遍计划，记下它的背景与 Global Constraints，并为每个任务建一个待办。计划点名了 Spec 就把规格也读了：规格是计划据以论证的权威，计划内部的冲突以它为准。够不着规格的计划要在台账里注明这一点——没有规格支撑的裁定只是暂定的。
 
@@ -113,7 +114,9 @@ digraph process {
 | 用途 | 调用 | 失败语义 |
 | --- | --- | --- |
 | 仓库根 | `bash <本技能目录>/scripts/plan-repo [--with-commit]` → 打印仓库顶层路径 | 非仓库/无提交 exit 2 |
-| 计划工作区 | `bash <本技能目录>/scripts/plan-workspace [-C DIR] PLAN_FILE` → 打印 `<repo>/.mortise/workspace/<slug>` | 文件缺失或 URL exit 2 |
+| 计划草稿夹 | `bash <本技能目录>/scripts/plan-workspace [-C DIR] PLAN_FILE` → 打印 `<repo>/.mortise/workspace/<slug>` | 文件缺失或 URL exit 2 |
+| 新开/接上 worktree | `bash <本技能目录>/scripts/worktree-open [-C DIR] <需求夹名> [--path DIR] [--branch <分支>] [--base <起点>] [--dry-run]` → stdout 打 worktree、branch、base（接上时加 ahead、behind） | 参数/环境错 exit 2，git 拒绝 exit 3 |
+| 关闭并清理 worktree | `bash <本技能目录>/scripts/worktree-close [-C DIR] WORKTREE [--delete-branch] [--force]` → stdout 打 closed 与 branch-deleted/branch-kept/branch-none 之一 | 同上 |
 | 任务切片 | `bash <本技能目录>/scripts/task-brief [-C DIR] PLAN_FILE TASK_ID [OUTFILE]` | 参数错 exit 2 / 无该任务 exit 3 / 未闭合围栏 exit 4 |
 | 计划翻勾 | `bash <本技能目录>/scripts/task-tick [-C DIR] PLAN_FILE TASK_ID` | 参数/文件错 exit 2 / 未命中 exit 3（不改文件） |
 | 未提交审查包 | `bash <本技能目录>/scripts/review-package [-C DIR] --uncommitted PLAN_FILE BASE_REF [OUTFILE]` → stdout 打印 `snapshot: <40位TreeSHA>` | 参数/引用错 exit 2 / 零差异 exit 3 |
@@ -133,7 +136,7 @@ digraph process {
 
 交接之前先记录 BASE（`git rev-parse HEAD`）——首轮审查包以它为基准。
 
-- **任务简报：** 按绝对路径运行 `bash <本技能目录>/scripts/task-brief PLAN_FILE TASK_ID [OUTFILE]`——它把任务全文（含从属子任务）切到工作区里的唯一命名文件并打印路径。组织交接内容时，让简报保持为需求的唯一来源。精确取值（数字、magic string、签名、测试用例）只出现在简报里。绝不让执行角色去读整份计划文件。
+- **任务简报：** 按绝对路径运行 `bash <本技能目录>/scripts/task-brief PLAN_FILE TASK_ID [OUTFILE]`——它把任务全文（含从属子任务）切到计划草稿夹里的唯一命名文件并打印路径。组织交接内容时，让简报保持为需求的唯一来源。精确取值（数字、magic string、签名、测试用例）只出现在简报里。绝不让执行角色去读整份计划文件。
 - **交接内容**（交给对应专业角色，通常按 role-roster 选 developer；不干预宿主用何种机制运行角色）应包含：(1) 一行话说明本任务在项目中的位置；(2) 简报路径，并交代「先读这个——它就是你的需求，其中的精确取值要逐字使用」；(3) 简报无从知晓的、来自先前任务的接口与决定；(4) 你对简报中发现的任何歧义的裁定；(5) 报告文件路径与报告契约。
 - **报告文件：** 按简报命名（简报 `…/task-N-brief.md` → 报告 `…/task-N-report.md`），写进交接内容。执行角色把完整报告写到那里，只返回状态、改动文件清单、一行测试摘要和疑虑。
 - **提交指令写明：** 「跑完测试把全部改动留在工作目录，不要运行 git commit——报告里列出改动文件」。入库由你在过审后按台账提交模式（`auto` 直接提交 / `ask` 问过人类伙伴再提交）执行。
@@ -180,7 +183,7 @@ digraph process {
 
 ## 全分支终审与收尾
 
-全部任务入库后，读 [references/final-review.md](references/final-review.md) 并照它执行。它覆盖：`review-package PLAN_FILE MERGE_BASE HEAD` 生成全分支审查包连同 Review Focus 与台账搁置项交 auditor 终审；严重/重要问题至多一轮集中修复与范围复审；以及收尾四步——穷尽列出全部 `Rulings I made` 与 `Deferred minors`、把确认未修的问题用 `tracking-issues` 的 `issue-track add` 落账、删除本计划工作区、衔接 `finishing-a-development-branch`。
+全部任务入库后，读 [references/final-review.md](references/final-review.md) 并照它执行。它覆盖：`review-package PLAN_FILE MERGE_BASE HEAD` 生成全分支审查包连同 Review Focus 与台账搁置项交 auditor 终审；严重/重要问题至多一轮集中修复与范围复审；以及收尾四步——穷尽列出全部 `Rulings I made` 与 `Deferred minors`、把确认未修的问题用 `tracking-issues` 的 `issue-track add` 落账、删除本计划草稿夹、衔接 `finishing-a-development-branch`。
 
 ## 常见自我合理化
 

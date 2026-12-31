@@ -1,5 +1,5 @@
 """Planning & coordination skill tests: the seven planning/coordination skill
-modules and the seven orchestrating-plans references.
+modules and the eight orchestrating-plans references.
 
 Covers the builder's SKILL.md frontmatter contract (``name`` +
 ``description`` only, description opens with the bootstrap prefix,
@@ -51,6 +51,7 @@ ORCH_REFS = (
     "handling-reports",
     "resuming",
     "final-review",
+    "worktrees",
 )
 
 REL_FILES = tuple(
@@ -254,6 +255,24 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
             self.assertNotIn(
                 token, text, f"orchestrating-plans 含禁词 {'+'.join(frags)}（净化红线）"
             )
+
+    def test_orchestrating_plans_worktree_docs_and_draft_folder_wording(self):
+        """worktree 生命周期接入（需求 20261231121304）：orchestrating-plans 文档族的
+        「工作区」清零、改称「计划草稿夹」；SKILL.md 速查表带 worktree-open/close
+        两脚本行；worktrees.md 覆盖生命周期关键词（退出码、撞名、恢复）。
+        """
+        orch = self._skill_text("orchestrating-plans")
+        self.assertNotIn("工作区", orch, "orchestrating-plans/SKILL.md 不得再称「工作区」")
+        self.assertIn("计划草稿夹", orch, "orchestrating-plans/SKILL.md 须改称「计划草稿夹」")
+        self.assertIn("<本技能目录>/scripts/worktree-open", orch)
+        self.assertIn("<本技能目录>/scripts/worktree-close", orch)
+        for ref in ("final-review", "resuming"):
+            text = self._ref_text(ref)
+            self.assertNotIn("工作区", text, f"{ref}.md 不得再称「工作区」")
+            self.assertIn("计划草稿夹", text, f"{ref}.md 须改称「计划草稿夹」")
+        wt = self._ref_text("worktrees")
+        for token in ("退出码", "撞名", "恢复"):
+            self.assertIn(token, wt, f"worktrees.md 缺关键词: {token}")
 
     # ---------- spec §6.2.6：finishing-a-development-branch ----------
 
