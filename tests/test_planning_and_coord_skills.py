@@ -240,6 +240,21 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         self.assertIn("Rulings I made", fr)
         self.assertIn("finishing-a-development-branch", fr)
 
+    def test_orchestrating_plans_stop_conditions_include_external_bot_gate(self):
+        """停下情形四种改五种：借 Mortise 之外的 Bot 前先停下问业主（配合章程
+        「向其他岗位派活」寻路节第 3 步），且净化红线对该技能仍零命中。"""
+        text = self._skill_text("orchestrating-plans")
+        self.assertIn("让你停下来的只有五件事", text)
+        self.assertIn("借 Mortise 之外的 Bot 前先停下问业主", text)
+        # 计数文案同步：旧的四件/四种措辞只允许留在执行角色报告状态处
+        self.assertNotIn("让你停下来的只有四件事", text)
+        self.assertNotIn("点名的四种", text)
+        self.assertIn("点名的五种", text)
+        for frags, token in zip(FORBIDDEN_FRAGMENTS, FORBIDDEN_PURIFICATION):
+            self.assertNotIn(
+                token, text, f"orchestrating-plans 含禁词 {'+'.join(frags)}（净化红线）"
+            )
+
     # ---------- spec §6.2.6：finishing-a-development-branch ----------
 
     def test_finishing_branch_has_named_and_detached_menus_without_worktree_rules(self):

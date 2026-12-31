@@ -98,14 +98,14 @@ Expected: check 零漂移（渲染无残留 `{{` 由构建器保证）、全部 
 - Modify（再生成）: 统筹官座席副本（只经构建器）
 - Test: `tests/test_planning_and_coord_skills.py`
 
-- [ ] **Step 1: 写失败测试**——断言停下情形含「借 Mortise 之外的 Bot 前先停下问业主」一条，且 `FORBIDDEN_PURIFICATION` 仍零命中。
-- [ ] **Step 2: 跑一遍确认失败**
+- [x] **Step 1: 写失败测试**——断言停下情形含「借 Mortise 之外的 Bot 前先停下问业主」一条，且 `FORBIDDEN_PURIFICATION` 仍零命中。
+- [x] **Step 2: 跑一遍确认失败**
 
 Run: `python3 -m unittest tests.test_planning_and_coord_skills -v`
 Expected: 新断言 FAIL
 
-- [ ] **Step 3: 实现**——停下情形四种改五种并加新条；「四种」计数文案同步。
-- [ ] **Step 4: 运行验证并确认通过**
+- [x] **Step 3: 实现**——停下情形四种改五种并加新条；「四种」计数文案同步。
+- [x] **Step 4: 运行验证并确认通过**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest tests.test_planning_and_coord_skills -v`
 Expected: 全部 PASS
