@@ -216,6 +216,14 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
             self.assertNotIn(premature, orch, f"orchestrating-plans 不得在写计划前抢跑计划就绪: {premature}")
             self.assertNotIn(premature, tr, f"tracking-requirements 不得规定写计划前抢跑计划就绪: {premature}")
         self.assertIn("产物:plan.md", orch, "orchestrating-plans 应兜底补挂未挂载的 plan.md")
+        # 修复波1②（BUG-006 销账句钉住）：需求住 worktree 时，记账的
+        # requirement-track 调用须带 -C DIR 前缀。锚点取 SKILL.md 现行文句逐字。
+        self.assertIn(
+            "requirement-track 调用带 `-C DIR` 前缀",
+            orch,
+            "orchestrating-plans 计划就绪记账缺 worktree 场景的 -C 前缀语义",
+        )
+        self.assertIn("-C DIR", orch, "orchestrating-plans 记账句缺 -C DIR 字面")
 
     def test_fix_loop_and_final_review_never_commit_before_re_review(self):
         """反目标 #5（先审后提）：无论 Commit mode 是 auto 还是 ask，修复轮与终审集中修复

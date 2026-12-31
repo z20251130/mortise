@@ -291,14 +291,26 @@ def _overlay_scenario(
     """把 src/scenarios/<target>/skills/** 叠加进带该技能的岗位包。
 
     只新增、不覆盖：与共享区同路径、或占用构建器生成路径的文件报「双源」；
-    场景目录内 skills/ 以外的内容不参与叠加。
+    场景目录内 skills/ 以外的内容不参与叠加。skills/ 直下的散落文件报「散落」，
+    不匹配任何岗位技能集的技能目录报「未匹配」，均拒绝构建（fail fast，
+    不静默忽略）。
     """
     skills_root = root / "src" / "scenarios" / target / "skills"
     if not skills_root.is_dir():
         return
+    for entry in sorted(skills_root.iterdir()):
+        if not entry.is_dir():
+            _fail(f"散落: src/scenarios/{target}/skills/{entry.name} 不是技能目录")
+    generated_skills = {name for name, _ in GENERATED_SKILL_PATHS}
     scene_skills = sorted(p.name for p in skills_root.iterdir() if p.is_dir())
     for skill_name in scene_skills:
         skill_dir = skills_root / skill_name
+        carriers = [role for role in roles if skill_name in role["skills"]]
+        if not carriers and skill_name not in generated_skills:
+            _fail(
+                f"未匹配: 场景技能目录 src/scenarios/{target}/skills/{skill_name}"
+                " 不匹配任何岗位技能集"
+            )
         for path in sorted(skill_dir.rglob("*")):
             rel = path.relative_to(skill_dir)
             if any(part == "__pycache__" for part in rel.parts):
@@ -318,11 +330,15 @@ def _overlay_scenario(
                     f"双源: {scene_ref} 占用构建器生成路径: "
                     f"seats/{target}/<岗位id>/.agents/skills/{skill_name}/{rel_posix}"
                 )
-            for role in roles:
-                if skill_name in role["skills"]:
-                    tree[
-                        f"{seat_prefix(role, target)}/.agents/skills/{skill_name}/{rel_posix}"
-                    ] = path.read_bytes()
+            if not carriers:
+                _fail(
+                    f"未匹配: {scene_ref} 无法进任何岗位包"
+                    f"（{skill_name} 不匹配任何岗位技能集）"
+                )
+            for role in carriers:
+                tree[
+                    f"{seat_prefix(role, target)}/.agents/skills/{skill_name}/{rel_posix}"
+                ] = path.read_bytes()
 
 
 def _render_charter(role: dict, template: str, roles: list[dict], target: str) -> str:
@@ -445,10 +461,18 @@ def render_expected_tree(root: Path, target: str = "orca") -> dict[str, bytes]:
 def build_project(root: Path, target: str = "orca") -> None:
     """按场景全量构建：临时目录渲染 -> 原子替换 seats/<target>/ 子树，旧岗位不残留。
 
-    seats/ 根不存在时先创建；seats/ 根本身与别的场景目录不动；替换失败回滚。
+    seats/ 根不存在时先创建；seats/ 根本身与别的场景目录不动；替换失败回滚；
+    seats/ 根或目标子树根为有效软链时报错拒绝（软链），不穿透写入。
     """
     root = Path(root)
     tree = render_expected_tree(root, target)
+    # 软链加固（写盘前检测）：有效软链会穿透写入真实目标目录，拒绝构建。
+    # 悬空软链（islink 为真但目标不存在）无穿透对象，沿用拆除重建路径。
+    for probe in (root / "seats", root / "seats" / target):
+        if probe.is_symlink() and probe.exists():
+            _fail(
+                f"软链: {probe.relative_to(root).as_posix()} 是符号链接，拒绝穿透写入"
+            )
     tmp = Path(tempfile.mkdtemp(dir=root, prefix=".mortise-build-"))
     try:
         staging = tmp / "staging"

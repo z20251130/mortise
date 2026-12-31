@@ -673,6 +673,71 @@ class ScenarioAssemblyTests(unittest.TestCase):
                     hits.append(path.relative_to(root).as_posix())
             self.assertEqual(hits, [], "standalone 产物混入 orca 字样")
 
+    def test_build_rejects_valid_symlink_at_target_subtree(self):
+        """修复波1①：seats/<target>/ 为指向真目录的有效软链时拒绝构建，
+        消息含「软链」并点名路径；CLI 退出 1 且 stderr 含「软链」。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            build.build_project(root, "orca")
+            real = root / "seats-real-orca"
+            shutil.move(str(root / "seats/orca"), str(real))
+            (root / "seats/orca").symlink_to(real)
+            self.assertTrue((root / "seats/orca").is_symlink())
+            with self.assertRaises(ValueError) as ctx:
+                build.build_project(root, "orca")
+            message = str(ctx.exception)
+            self.assertIn("软链", message)
+            self.assertIn("seats/orca", message)
+            cli = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"),
+                 "--root", str(root), "--target", "orca"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+            self.assertIn("软链", cli.stderr)
+            self.assertIn("seats/orca", cli.stderr)
+
+    def test_overlay_rejects_stray_file_under_skills(self):
+        """修复波1③①：skills/ 直下的散落文件不静默忽略，报错含「散落」
+        并点名路径；CLI 退出 1。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            (root / "src/scenarios/orca/skills/stray.txt").write_text(
+                "s\n", encoding="utf-8"
+            )
+            with self.assertRaises(ValueError) as ctx:
+                build.build_project(root, "orca")
+            message = str(ctx.exception)
+            self.assertIn("散落", message)
+            self.assertIn("stray.txt", message)
+            cli = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"),
+                 "--root", str(root), "--target", "orca"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+            self.assertIn("散落", cli.stderr)
+
+    def test_overlay_rejects_unmatched_skill_dir(self):
+        """修复波1③②：不匹配任何岗位技能集的场景技能目录不静默忽略，
+        报错含「未匹配」并点名技能名；CLI 退出 1。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
+            self.write_scene_file(root, "orca", "no-such-skill/SKILL.md", "X")
+            with self.assertRaises(ValueError) as ctx:
+                build.build_project(root, "orca")
+            message = str(ctx.exception)
+            self.assertIn("未匹配", message)
+            self.assertIn("no-such-skill", message)
+            cli = subprocess.run(
+                [sys.executable, str(MORTISE_ROOT / "scripts/build.py"),
+                 "--root", str(root), "--target", "orca"],
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+            self.assertIn("未匹配", cli.stderr)
+            self.assertIn("no-such-skill", cli.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
