@@ -190,14 +190,14 @@ Expected: PASS——顺序测试绿；占位路径解析到 orchestrating-plans 
 - Consumes: Task 3 的 worktree-close CLI；Task 6 确立的「需求夹路径是 worktree 下绝对路径」。
 - Produces: 收尾技能在 worktree 场景下的四个出口各有清理动作；非 worktree 场景行为一字不变。
 
-- [ ] **Step 1: 改造收尾测试。** `test_finishing_branch_has_named_and_detached_menus_without_worktree_rules` 更名（如 `…_menus_and_worktree_cleanup`）：保留 3 选项/2 选项菜单、`discard`、`branch -D`、`branch -d`、全套测试、requirement-track 联动等既有断言；删去两条「零 worktree」`assertNotIn`（`_j("git work","tree")`、`_j("Work","tree")`），改为断言含 `worktree-close`、`git rev-parse --show-toplevel`、`git worktree list`、`--force`、`--delete-branch`；再加四条宿主工具词反向断言（`using-git-worktrees`、`EnterWorktree`、`WorktreeCreate`、`.worktrees` 不得出现）。
-- [ ] **Step 2: 跑一遍，确认它失败。**
+- [x] **Step 1: 改造收尾测试。** `test_finishing_branch_has_named_and_detached_menus_without_worktree_rules` 更名（如 `…_menus_and_worktree_cleanup`）：保留 3 选项/2 选项菜单、`discard`、`branch -D`、`branch -d`、全套测试、requirement-track 联动等既有断言；删去两条「零 worktree」`assertNotIn`（`_j("git work","tree")`、`_j("Work","tree")`），改为断言含 `worktree-close`、`git rev-parse --show-toplevel`、`git worktree list`、`--force`、`--delete-branch`；再加四条宿主工具词反向断言（`using-git-worktrees`、`EnterWorktree`、`WorktreeCreate`、`.worktrees` 不得出现）。
+- [x] **Step 2: 跑一遍，确认它失败。**
 
 Run: `python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v`
 Expected: FAIL——收尾技能还没有 worktree 内容。
 
-- [ ] **Step 3: 改收尾技能。** 步骤 2（检查分支状态）加一个前置判断：`git rev-parse --show-toplevel` 与 `git worktree list` 输出第一行的路径不同 → 本工作住在 worktree 里，记下 worktree 目录与主目录（清单第一行路径）。在 worktree 里时：选项 1 的 checkout/pull/merge 改在主目录执行，合并验绿后用 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C <主目录> <worktree 目录> --delete-branch` 代替 `git branch -d`；选项 2 平台合并确认后同样清理（pull 与 close 都带 `-C <主目录>`）；选项 3 报告改为「保留分支 <name> 与 worktree <目录>」、连 worktree 一起保留；丢弃路径确认后用 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C <主目录> <worktree 目录> --force --delete-branch` 代替 `git branch -D`。不在 worktree 里时四出口照旧（`git branch -d` / `-D` 路径保留）。速查表加一列「worktree 清理」：选项 1＝`worktree-close … --delete-branch`；选项 2＝平台合并后同样；选项 3＝保留并报目录；丢弃＝`--force --delete-branch`；非 worktree 场景各行照旧。
-- [ ] **Step 4: 运行验证并确认通过。**
+- [x] **Step 3: 改收尾技能。** 步骤 2（检查分支状态）加一个前置判断：`git rev-parse --show-toplevel` 与 `git worktree list` 输出第一行的路径不同 → 本工作住在 worktree 里，记下 worktree 目录与主目录（清单第一行路径）。在 worktree 里时：选项 1 的 checkout/pull/merge 改在主目录执行，合并验绿后用 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C <主目录> <worktree 目录> --delete-branch` 代替 `git branch -d`；选项 2 平台合并确认后同样清理（pull 与 close 都带 `-C <主目录>`）；选项 3 报告改为「保留分支 <name> 与 worktree <目录>」、连 worktree 一起保留；丢弃路径确认后用 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C <主目录> <worktree 目录> --force --delete-branch` 代替 `git branch -D`。不在 worktree 里时四出口照旧（`git branch -d` / `-D` 路径保留）。速查表加一列「worktree 清理」：选项 1＝`worktree-close … --delete-branch`；选项 2＝平台合并后同样；选项 3＝保留并报目录；丢弃＝`--force --delete-branch`；非 worktree 场景各行照旧。
+- [x] **Step 4: 运行验证并确认通过。**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v`
 Expected: PASS——收尾测试新断言全绿；R4b/R4 扫描不红（finishing 属统筹官包，可提 worktree，不得提宿主工具词）。

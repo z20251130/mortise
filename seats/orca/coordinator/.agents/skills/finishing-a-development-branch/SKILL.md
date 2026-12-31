@@ -33,6 +33,8 @@ description: 何时使用：实现已完成、所有测试通过、需要决定�
 CURRENT_BRANCH=$(git branch --show-current)
 ```
 
+同时判断本工作是否住在 worktree 里：`git rev-parse --show-toplevel` 的输出与 `git worktree list` 第一行的路径不同，就是住在 worktree 里——记下 worktree 目录（`show-toplevel` 的输出）与主目录（清单第一行的路径），下文命令里的 DIR 指主目录、WORKTREE 指这个 worktree 目录；两者相同则不在 worktree 里，步骤 5 的四个出口全部照旧。
+
 这一步决定显示哪个菜单：
 
 | 状态 | 菜单 |
@@ -77,7 +79,7 @@ CURRENT_BRANCH=$(git branch --show-current)
 
 你选「本地合并」＝验收通过。先记交付账再合并，卡片变更随合并提交进主线：用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 交付`——一笔直达已交付（开发中→已交付，中间没有真实的待交付时段）；随后按「卡片入账」（见 `tracking-requirements` skill：有车搭车，没车当场提一笔只含卡片变更的入账提交）。
 
-然后合并：
+然后合并。不在 worktree 里时在当前目录执行：
 
 ```bash
 git checkout <base-branch>
@@ -88,13 +90,26 @@ git merge <feature-branch>
 <test command>
 ```
 
+住在 worktree 里时，这几条改在主目录执行（worktree 目录与特性分支原位不动）：
+
+```bash
+git -C DIR checkout <base-branch>
+git -C DIR pull
+git -C DIR merge <feature-branch>
+
+# Verify tests on merged result（在主目录运行）
+<test command>
+```
+
 如果合并冲突或合并结果上测试失败：停下，把卡片翻回待交付——用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 待交付`（入账同上）——特性分支保持原位，然后排查；修复后重走验收。什么都没推送过，合并仍在本地、可以恢复。
 
-合并结果变绿之后，删除已合并的特性分支：
+合并结果变绿之后，删除已合并的特性分支。不在 worktree 里时照旧：
 
 ```bash
 git branch -d <feature-branch>
 ```
+
+住在 worktree 里时，改用 worktree-close 收掉 worktree 并删已合并分支（代替 `git branch -d`）：用绝对路径运行 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C DIR WORKTREE --delete-branch`。
 
 ### 选项 2：推送并创建 PR
 
@@ -110,11 +125,13 @@ git push -u origin <feature-branch>
 
 PR 被平台合并后，交付账也要记：经你的人类伙伴确认、或你查证平台（API/页面）合并已发生，把基分支检出拉到合并结果（`git pull`），再记交付账——用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 交付`——并按「卡片入账」提一笔入账提交。
 
+住在 worktree 里时：先在主目录 pull（`git -C DIR pull`），把基分支检出拉到合并结果；交付翻卡改在主目录执行——在主目录不带 `-C` 运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 交付`（<定位> 写主目录检出下该需求夹的路径）并按「卡片入账」提交；卡已在主线、分支合并态完整之后，才用 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C DIR WORKTREE --delete-branch` 收掉 worktree。
+
 ### 选项 3：保持原样
 
 先记待交付账并就地入账：用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 待交付`，随后按「卡片入账」提一笔入账提交。
 
-报告：「保留分支 <name>。」
+报告：「保留分支 <name>。」住在 worktree 里时连 worktree 一起保留，报告改为：「保留分支 <name> 与 worktree <路径>。」（<路径> 为步骤 2 记下的 worktree 目录）
 
 ### 如果你的人类伙伴要求丢弃工作
 
@@ -134,26 +151,34 @@ PR 被平台合并后，交付账也要记：经你的人类伙伴确认、或�
 git checkout <base-branch>
 ```
 
-若这个分支属于起手定位到的需求夹、且你的人类伙伴确认这个需求不再做，记废弃账——用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 废弃`——并按「卡片入账」提一笔入账提交。
+住在 worktree 里时，基分支检出就是主目录：切回在主目录执行（`git -C DIR checkout <base-branch>`）。
 
-然后强制删除分支：
+若这个分支属于起手定位到的需求夹、且你的人类伙伴确认这个需求不再做，记废弃账——用绝对路径运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 废弃`——并按「卡片入账」提一笔入账提交。不在 worktree 里时这样做即可。
+
+住在 worktree 里时，废弃翻卡不能只落在 worktree——worktree-close `--force` 会连需求夹一起删除，状态记录会灭失：先在主目录把需求夹变更合入主线（docs-only，如 `git -C DIR checkout <feature-branch> -- docs/mortise/<需求夹名>`，只搬需求夹、不带代码），再在主目录不带 `-C` 运行 `bash <tracking-requirements 技能目录>/scripts/requirement-track <定位> 废弃`（<定位> 写主目录检出下该需求夹的路径）并按「卡片入账」提交；废弃账落主目录并提交之后，才允许强制移除 worktree。
+
+然后强制删除分支。不在 worktree 里时照旧：
 
 ```bash
 git branch -D <feature-branch>
 ```
 
+住在 worktree 里时，改用 worktree-close 强制移除 worktree 并强制删分支（代替 `git branch -D`）：用绝对路径运行 `bash <orchestrating-plans 技能目录>/scripts/worktree-close -C DIR WORKTREE --force --delete-branch`。
+
 ## 步骤 6：清理
 
-仅在选项 1 与已确认的丢弃时删除特性分支；选项 2 与 3 始终保留分支原样。除此之外没有任何额外清理——本收尾只处理分支本身，不触碰检出里的其他东西。
+仅在选项 1 与已确认的丢弃时删除特性分支；选项 2 与 3 始终保留分支原样。住在 worktree 里时，选项 1、已确认的丢弃、以及选项 2 的平台合并确认后，改由 worktree-close 连整个 worktree 一起收掉（见速查表「worktree 清理」列）；选项 3 连 worktree 一起保留。除此之外没有任何额外清理——本收尾只处理分支本身，不触碰检出里的其他东西。
 
 ## 速查表
 
-| 选项 | 合并 | 推送 | 删除分支 |
-|--------|-------|------|---------------|
-| 1. 本地合并 | 是 | - | 是（`-d`） |
-| 2. 创建 PR | - | 是 | - |
-| 3. 保持原样 | - | - | - |
-| 丢弃（仅限明确请求） | - | - | 是（`-D`） |
+| 选项 | 合并 | 推送 | 删除分支 | worktree 清理 |
+|--------|-------|------|---------------|------|
+| 1. 本地合并 | 是 | - | 是（`-d`） | `worktree-close … --delete-branch` |
+| 2. 创建 PR | - | 是 | - | 平台合并后同样 |
+| 3. 保持原样 | - | - | - | 保留并报目录 |
+| 丢弃（仅限明确请求） | - | - | 是（`-D`） | `worktree-close … --force --delete-branch` |
+
+不在 worktree 里时不发生 worktree 清理，各行照旧（`-d` / `-D`）。
 
 ## 常见自我合理化
 

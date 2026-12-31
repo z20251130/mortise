@@ -297,7 +297,7 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
 
     # ---------- spec §6.2.6：finishing-a-development-branch ----------
 
-    def test_finishing_branch_has_named_and_detached_menus_without_worktree_rules(self):
+    def test_finishing_branch_has_named_and_detached_menus_and_worktree_cleanup(self):
         text = self._skill_text("finishing-a-development-branch")
         # 具名分支 3 选项
         self.assertIn("1. 本地合并回", text)
@@ -310,15 +310,27 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         # 丢弃：人类明确要求 + 键入 discard，切回基分支后强制删除
         self.assertIn("discard", text)
         self.assertIn("branch -D", text)
+        # 非 worktree 场景照旧用 git branch -d 删已合并分支
+        self.assertIn("branch -d", text)
         # 集成前全套测试验绿
         self.assertIn("全套测试", text)
         # requirement-track 联动：待交付 / 交付 / 废弃
         self.assertIn("requirement-track", text)
         for ev in ("待交付", "交付", "废弃"):
             self.assertIn(ev, text)
-        # 零 Worktree 逻辑（全局净化扫描之外点名复核）
-        self.assertNotIn(_j("git work", "tree"), text)
-        self.assertNotIn(_j("Work", "tree"), text)
+        # worktree 场景四出口清理（全局净化扫描之外点名复核）
+        self.assertIn("worktree-close", text)
+        self.assertIn("git rev-parse --show-toplevel", text)
+        self.assertIn("git worktree list", text)
+        self.assertIn("--force", text)
+        self.assertIn("--delete-branch", text)
+        # 宿主专有 worktree 工具词仍然零出现
+        for banned in ("using-git-worktrees", "EnterWorktree", "WorktreeCreate", ".worktrees"):
+            self.assertNotIn(banned, text)
+        # 终局记账落主目录（裁定补全）：pull/翻卡/提交在主目录、不带 -C；
+        # 丢弃路先 docs-only 合入主线再翻废弃，然后才 close
+        for token in ("主目录 pull", "交付翻卡", "合入主线", "废弃翻卡", "不带 `-C`"):
+            self.assertIn(token, text)
 
     # ---------- spec §6.2.7/§6.2.8：architect 双技能 ----------
 
