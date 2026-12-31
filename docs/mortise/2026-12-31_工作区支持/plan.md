@@ -166,14 +166,14 @@ Expected: PASS——新用例全绿，既有台账/看板用例零回归。
 - Consumes: Task 2 的 worktree-open CLI（含 `--dry-run` 输出三键）、Task 5 的 `-C` 形态。
 - Produces（验收 3）：SKILL.md 中「先问三选一」文本位于「**建档——新需求开场的第一动作**」之前；建档节含 `-C` 说明与修订轮问询规则。
 
-- [ ] **Step 1: 写失败测试。** 新增测试方法，断言 tracking-requirements/SKILL.md：含 `bash <orchestrating-plans 技能目录>/scripts/worktree-open`、`--dry-run`、`主目录直接做`、`新开`、`修订轮`、`-C`；并且「先问」段的位置在「建档——新需求开场的第一动作」之前（用 `str.index` 比较两锚点下标）。
-- [ ] **Step 2: 跑一遍，确认它失败。**
+- [x] **Step 1: 写失败测试。** 新增测试方法，断言 tracking-requirements/SKILL.md：含 `bash <orchestrating-plans 技能目录>/scripts/worktree-open`、`--dry-run`、`主目录直接做`、`新开`、`修订轮`、`-C`；并且「先问」段的位置在「建档——新需求开场的第一动作」之前（用 `str.index` 比较两锚点下标）。
+- [x] **Step 2: 跑一遍，确认它失败。**
 
 Run: `python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v`
 Expected: FAIL——问询段尚不存在。
 
-- [ ] **Step 3: 写「先问在哪儿做」小节。** 插在「**建档——**」块之前，要点逐条落进行文（问询措辞归构建者，要素不可缺）：目标仓是 git 仓（`git rev-parse` 探测）才问，非 git 仓不问、照旧建档；先定本需求的夹名（当日日期段＋简短名称段），按绝对路径跑 `bash <orchestrating-plans 技能目录>/scripts/worktree-open -C <主目录> <夹名> --dry-run`，把 stdout 里的目录、分支、起点三个实际值亮给业主，给三选一——①主目录直接做（照旧建档，全程不带 `-C`）②新开 worktree（跑去掉 `--dry-run` 的同一命令）③用一个指定的已有目录或分支（按业主给的加 `--path` / `--branch`）；命令非零退出就把 stderr 原文转告业主并重试；建好后（②③）本需求的建档与之后所有脚本一律带 `-C <worktree 目录>`，建档跑 `bash <本技能目录>/scripts/requirement-track -C <worktree 目录> init <夹名>`，交接单里的需求夹路径写 worktree 下的绝对路径；修订轮开场同样问，原 worktree 仍在时第 ③ 项直接列它（显式 `--path` 复用）。建档块本身补一句：需求住 worktree 时 init 带 `-C`，仓库根指 `-C` 目标的根。
-- [ ] **Step 4: 运行验证并确认通过。**
+- [x] **Step 3: 写「先问在哪儿做」小节。** 插在「**建档——**」块之前，要点逐条落进行文（问询措辞归构建者，要素不可缺）：目标仓是 git 仓（`git rev-parse` 探测）才问，非 git 仓不问、照旧建档；先定本需求的夹名（当日日期段＋简短名称段），按绝对路径跑 `bash <orchestrating-plans 技能目录>/scripts/worktree-open -C <主目录> <夹名> --dry-run`，把 stdout 里的目录、分支、起点三个实际值亮给业主，给三选一——①主目录直接做（照旧建档，全程不带 `-C`）②新开 worktree（跑去掉 `--dry-run` 的同一命令）③用一个指定的已有目录或分支（按业主给的加 `--path` / `--branch`）；命令非零退出就把 stderr 原文转告业主并重试；建好后（②③）本需求的建档与之后所有脚本一律带 `-C <worktree 目录>`，建档跑 `bash <本技能目录>/scripts/requirement-track -C <worktree 目录> init <夹名>`，交接单里的需求夹路径写 worktree 下的绝对路径；修订轮开场同样问，原 worktree 仍在时第 ③ 项直接列它（显式 `--path` 复用）。建档块本身补一句：需求住 worktree 时 init 带 `-C`，仓库根指 `-C` 目标的根。
+- [x] **Step 4: 运行验证并确认通过。**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check && python3 -m unittest discover -s tests -p "test_planning_and_coord_skills.py" -v && python3 -m unittest discover -s tests -p "test_skill_wording.py" -v`
 Expected: PASS——顺序测试绿；占位路径解析到 orchestrating-plans 真实脚本；调用行带 bash 前缀。

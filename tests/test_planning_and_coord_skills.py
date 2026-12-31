@@ -164,6 +164,27 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         self.assertIn("需求梳理师", tr)
         self.assertIn("交接单", tr)
 
+    def test_tracking_requirements_asks_where_to_work_before_filing(self):
+        """建档先问在哪儿做（需求 20261231121304）：建档块之前有「先问三选一」
+        问询段——git 仓才问，worktree-open --dry-run 预演目录/分支/起点亮给业主，
+        主目录直接做/新开 worktree/指定已有目录或分支三选一，建好后一律带 -C，
+        修订轮开场同样问。"""
+        tr = self._skill_text("tracking-requirements")
+        for token in (
+            "bash <orchestrating-plans 技能目录>/scripts/worktree-open",
+            "--dry-run",
+            "主目录直接做",
+            "新开",
+            "修订轮",
+            "-C",
+        ):
+            self.assertIn(token, tr, f"tracking-requirements 缺建档先问要素: {token}")
+        self.assertLess(
+            tr.index("先问在哪儿做"),
+            tr.index("**建档——新需求开场的第一动作"),
+            "「先问在哪儿做」段必须位于建档块之前",
+        )
+
     def test_planning_ready_ledger_prompt_in_orchestrating_and_tracking(self):
         """计划就绪记账时序：orchestrating-plans 起手兑底 待排计划 补记与未挂载
         plan.md 补挂；tracking-requirements 载 计划就绪 的对照表与自动挂载语义。
