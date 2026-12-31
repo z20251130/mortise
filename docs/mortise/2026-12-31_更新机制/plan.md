@@ -1,6 +1,6 @@
 # Mortise 更新机制 Implementation Plan
 
-> **给执行者：** 按统筹官切分的任务简报逐任务实现本计划。步骤使用复选框（`- [ ]`）语法跟踪；每个任务交付时全部改动保持未提交状态，不执行任何 `git commit`，入库由统筹官统一按台账提交模式执行。执行顺序 Task 1 → 2 → 3 → 4，同一时间只允许一个执行角色改仓内文件（Task 2 消费 Task 1 的安装器新行为与基线格式；Task 3 的测试锚点依赖 Task 1/2 的脚本路径与结果名；Task 4 在全部任务交付后收口）。
+> **给执行者：** 按统筹官切分的任务简报逐任务实现本计划。步骤使用复选框（`- [ ]`）语法跟踪；每个任务交付时全部改动保持未提交状态，不执行任何 `git commit`，入库由统筹官统一按台账提交模式执行。执行顺序 Task 1 → 2 → 3 → 4 → 5，同一时间只允许一个执行角色改仓内文件（Task 2 消费 Task 1 的安装器新行为与基线格式；Task 3 的测试锚点依赖 Task 1/2 的脚本路径与结果名；Task 4 在全部任务交付后收口）。
 
 **Goal:** 为 Mortise 提供正式的更新机制。安装目录固定为 `~/mortise`（README 删「想装到别处」括注，备选手动安装与本地台账看板的 `<Mortise 目录>` 统一改写为 `~/mortise`）；新增 `scripts/update.py` 一条固定命令完成更新——`git fetch` → 远端有更新才 `git pull --ff-only` → 调用现有安装器（构建、登记新岗位、出卡）→ 按安装基线比对 → 打印「Mortise 更新结果」，技能变更分成「已自动生效」与「要你动手」两堆，后者逐条编号覆盖六类人工事项（章程过期、本次出卡、待出卡、被移除岗位、旧位置登记、过期登记）；安装器每次成功运行后在检出根写 `.install-state.json` 基线（提交、时间、根路径、岗位 id 与名称列表），并把「指向其他目录下 `…/seats/orca/<清单内岗位id>`」的登记识别为旧位置登记（只提示）；`.gitignore` 根锚定基线文件；README「更新」节改写为这一条命令；AGENTS.md 目录速览与越界边界同步；相关测试同步；`bash tests/run-all.sh` 全绿、`python3 scripts/build.py --check` 零漂移。不做定时检查（否决 C）、不做自定义目录、不自动迁移已有安装——迁移是交付后业主一次性手工动作，不进脚本。
 
@@ -113,7 +113,7 @@ git 桩增加 `rev-parse HEAD` 分支（参数恰 `["rev-parse", "HEAD"]`，返�
     - **7 变更比对：** `new = rev-parse HEAD`（已拉取后的 HEAD；已是最新时等于旧 HEAD）。old 为空或 `old.commit` 为 `null` → 报告注明「无基线：本次不列技能变更，下次更新起列出」，`skillChanges` 为空；否则对清单每个岗位 id 执行 `git -C <root> log --name-only --format= <old.commit>..<new> -- seats/orca/<id>/`，把输出中 `seats/orca/<id>/.agents/skills/<技能名>/…` 形态的路径映射为技能名集合（去重、按名排序），其他路径忽略；`log` 命令失败 → stderr 一行「变更比对失败：<原因>，按无基线处理」，同无基线。`addedRoles = 清单 id − old.roles`；`removedRoles = old.roles − 清单 id`，其岗位名取 old 基线里的 `name`（old 为空时 `addedRoles` 取 `inst.registered ∪ inst.offered ∪ inst.pendingOffers`，`removedRoles` 为空）；本次出卡 / 待出卡事项按安装器结果列，与 `addedRoles` 无关。非岗位包改动数 `other`：对 `<old.commit>..<new>` 全仓 `log --name-only --format=`，剔除 `seats/orca/<id>/` 前缀后去重的文件数（同一文件改多次算一个）；为 0 不打。
     - **8 报告（stdout 中文；`--json` 时不打印文本，只输出 JSON）：** 首行 `Mortise 更新结果（<root>，<旧短哈希> → <新短哈希>，<分支>）`，箭头只在本次确实拉取时出现，未拉取或无基线写 `<root>，<新短哈希>，<分支>`，`dirty` 为真在分支后加「，工作区有未提交改动」；第二行三选一：「远端领先 N 个提交，已快进拉取。」/「已是最新，未拉取。」/「本地领先远端 N 个提交（开发检出？），未拉取。」；计数行「技能改动 K 个岗位包（已自动生效）；章程要改 C；新增 A；移除 R。」（K 为 `skillChanges` 非空的岗位数，C 为 `inst.staleCharters` 数，A 为 `addedRoles` 数，R 为 `removedRoles` 数），无基线时在该行后加「无基线：本次不列技能变更，下次更新起列出。」；逐岗位行只列有技能变更、章程要改、新增或移除的岗位，格式 `<岗位名> | 技能：<技能名、技能名 或 无> | 章程：<要改 / 不变 / 新增 / 移除>`，全部无变化时打「所有岗位包无改动」，有变化的行之后打「其余 N 个岗位无改动」（N 为 0 不打）；非岗位包改动 `other > 0` 时打「另有 N 个非岗位包文件改动（脚本、文档等），无需操作。」。
     - **「要你动手」（按下列顺序逐条编号，不出现的类别不打；编号单位：类别 1–4 每个岗位一条，类别 5–6 各一条，路径缩进列在该条之下；文本里一个编号对应 `todo` 里一个对象，条数相等）：**
-      1. 章程过期（按清单顺序）：`<岗位名> Bot：章程是旧版：到该 Bot 设置里把第一段改成「<purpose 全文>」，或直接对它说这句话`
+      1. 章程过期（`inst.staleCharters`，按清单顺序）：`<岗位名> Bot：` + 安装器「章程过期」下一步话术全文（话术全文见 Task 5 Interfaces，两处共用这一句），不再嵌入新句全文。章程无法核对的岗位**不进**「要你动手」（无需动手），只在逐岗位行显示
       2. 本次出卡（`inst.offered`）：`<岗位名>（新增）：点卡片上的 Create bot，再到 设置 → 技能 → 关联项目 只勾 <岗位id>`
       3. 待出卡（`inst.pendingOffers`）：`<岗位名>（新增）：在任一 Orca Bot 的聊天里让 Bot 运行：python3 <root>/scripts/update.py`
       4. 被移除的岗位（`removedRoles`，岗位名取 old 基线）：`被移除的岗位 <岗位名>：其 Bot 若还在，到 Orca 里手动处理`
@@ -155,7 +155,7 @@ git 桩增加 `rev-parse HEAD` 分支（参数恰 `["rev-parse", "HEAD"]`，返�
 25. 移除岗位（old.roles 多出 `legacy-seat`）：计数行「移除 1」，「要你动手」含「被移除的岗位」。
 26. 旧位置登记（`inst.elsewhereRegistrations` 非空）：「要你动手」含「旧位置登记」与路径。
 27. 过期登记（`inst.staleRegistrations` 非空）：「要你动手」含「过期登记」与路径。
-28. 章程过期（`inst.staleCharters` 含 `coordinator`）：「要你动手」含该岗位 purpose 全文。
+28. 章程过期（`inst.staleCharters` 含某岗位）：「要你动手」含「章程是旧版」「只在建 Bot 时写入一次」「删除该 Bot 后重跑」「忽略也不影响章程生效」，不含该岗位 purpose 全文与「设置里」。
 29. 无任何事项：报告含「无要你动手的事项」；退出 0。
 30. 非岗位包改动（全仓 `log` 返回 `scripts/x.py`、`README.md`）：报告含「另有 2 个非岗位包文件改动」；为 0 时无此行。
 31. `--root` 指向无 `scripts/install.py` 的目录：退出 1；stderr 含「不是 Mortise 检出」。
@@ -198,7 +198,7 @@ git 桩增加 `rev-parse HEAD` 分支（参数恰 `["rev-parse", "HEAD"]`，返�
 
 - [x] **Step 3: 改写 `README.md`**
 
-①「在 Orca 里安装」① 的括注改为「安装目录固定为 `~/mortise`」；提示词正文一字不改（已是 `~/mortise`，含 `git clone https://github.com/z20251130/mortise.git` 与「拉取失败就把 git 的输出发给我并停下」）。②「备选：手动安装」：开头「`<Mortise 目录>` 都指…换成真实路径」一句改为「目录固定为 `~/mortise`」；第 1 步改为「把本仓库拉到 `~/mortise`」；第 2 步命令改为 `orca repo add --path ~/mortise/seats/orca/<岗位id> --kind folder`。③「更新」节改写为一段，要素不得缺：让任一 Orca Bot 跑 `python3 ~/mortise/scripts/update.py`；把它打印的「Mortise 更新结果」原样转给你，一行都不要省；它会检查远端、有更新才拉取（只快进，拉不动就停下并把 git 的输出发给你）、重建并登记新岗位、出卡，最后列出哪些岗位包的技能有更新（已自动生效）、哪些要你动手——章程是旧版的 Bot（到它的设置里改第一段，或者直接对它说）、新增岗位的建卡与关联项目、指向别处的旧登记；**如果这次更新改了负责内容表里的话**，照「要你动手」的提示处理；提示找不到文件就先按上面「在 Orca 里安装」装一次。④「本地台账看板」两处 `<Mortise 目录>` 改为 `~/mortise`。「日常使用」「一席一角」「维护与开发」「负责内容（建 Bot 时原样填入）」表不动；Global Constraints 所列既有锚点全数保留。
+①「在 Orca 里安装」① 的括注改为「安装目录固定为 `~/mortise`」；提示词正文一字不改（已是 `~/mortise`，含 `git clone https://github.com/z20251130/mortise.git` 与「拉取失败就把 git 的输出发给我并停下」）。②「备选：手动安装」：开头「`<Mortise 目录>` 都指…换成真实路径」一句改为「目录固定为 `~/mortise`」；第 1 步改为「把本仓库拉到 `~/mortise`」；第 2 步命令改为 `orca repo add --path ~/mortise/seats/orca/<岗位id> --kind folder`。③「更新」节改写为一段，要素不得缺：让任一 Orca Bot 跑 `python3 ~/mortise/scripts/update.py`；把它打印的「Mortise 更新结果」原样转给你，一行都不要省；它会检查远端、有更新才拉取（只快进，拉不动就停下并把 git 的输出发给你）、重建并登记新岗位、出卡，最后列出哪些岗位包的技能有更新（已自动生效）、哪些要你动手——章程是旧版的 Bot（这句负责内容只在建 Bot 时填一次、没有修改界面；要核对一致只能删除该 Bot 后重跑，会丢它的聊天记录；忽略也不影响章程生效）、新增岗位的建卡与关联项目、指向别处的旧登记；**如果这次更新改了负责内容表里的话**，照「要你动手」的提示处理；提示找不到文件就先按上面「在 Orca 里安装」装一次。④「本地台账看板」两处 `<Mortise 目录>` 改为 `~/mortise`。「日常使用」「一席一角」「维护与开发」「负责内容（建 Bot 时原样填入）」表不动；Global Constraints 所列既有锚点全数保留。
 
 - [x] **Step 4: 改 `AGENTS.md`**
 
@@ -238,14 +238,53 @@ git 桩增加 `rev-parse HEAD` 分支（参数恰 `["rev-parse", "HEAD"]`，返�
 
 逐条给出 spec 验收判据 1–3 的证据（命令 + 退出码 + 输出关键行）：零漂移与全绿；README 守卫；基线不污染（`.gitignore` 生效、`build.py --check` 比对域不含基线）。
 
+### Task 5: 章程核对复修——`app120` 截断比对、三档判定与如实话术（需求 20261231004953 验收发现，业主已批修复）
+
+**背景：** 交付后验收发现无解缺陷：统筹官负责内容 190 码点，按旧规则「两边 `strip()` 后精确比较」永远判不等，「已建·章程过期」永远消不掉；旧话术「到该 Bot 设置里把第一段改成…」指向 Orca 里不存在的操作路径（反目标 8）。spec.md 已由需求梳理师原地修订到新稿（未提交；**本任务不得改动、不得提交 spec.md 与 plan.md 的既有未提交改动**）。本任务接在 Task 4 之后执行，同样全程 TDD、改动保持未提交、零 git 写操作。
+
+**Files:**
+- Modify: `scripts/install.py`（仅阶段 3 已建核对、`_next_step` 话术与 `--json`）
+- Modify: `scripts/update.py`（阶段 6 清单读取、「要你动手」类别 1、逐岗位行与 `--json`）
+- Modify: `README.md`（两处「设置里改」旧指引）
+- Test: `tests/test_install.py`、`tests/test_update.py`、`tests/test_readme.py`
+
+**Interfaces:**
+- Consumes: Task 1–4 的全部产出（现安装器四阶段 + 基线写入 + `--json` 既有字段；现 `update.py` 十阶段与报告格式；现 README 与 `tests/test_readme.py` 锚点集）。比对规则与话术的唯一权威是新稿 spec 详细设计 3「阶段 3 出卡的已建核对（本轮修订）」；用例清单的权威是 spec「测试同步」节的「章程核对（本轮修订）」条目。
+- Produces:
+  - `app120(t)`（`scripts/install.py` 内，镜像 Orca 应用记录层截断规则；`re` + `unicodedata`，零依赖；ANSI 转义清洗从略——负责内容与读到的 `specialty` 都不含 ESC）：① 去掉所有 U+FEFF；② 连续空白（JS `\s` 与 U+0085）折成一个空格；③ 去掉 Unicode 类别为 Cc、Cf、Cs、Zl、Zp 的字符，但保留 U+200C、U+200D；④ 两端去空白；⑤ 码点数 > 120 → 取前 120 码点，再去尾空白。现有九条负责内容经 ①–④ 均不变，实际起作用的只有 ⑤。
+  - 安装器阶段 3 已建核对（出卡动作不变）：已建 Bot 的 `specialty` 与清单 `purpose` **各先过一遍 `app120` 再比较**，结果三选一——`specialty` 缺失、或 `app120` 后为空 → 既有「已建·章程无法核对」，成因记 `empty`；`app120(specialty) == app120(purpose)` → 「已建」；不等且 `purpose` 经 ①–④ 后码点数 > 120 → 「已建·章程无法核对」，成因记 `tooLong`；不等且 ≤ 120 → 「已建·章程过期」（进 `staleCharters`，语义收窄为「短章程且确实不同」）。无法核对的岗位按清单顺序连同成因记入新列表 `unverifiable_charters`，**不进** `stale_charters`；三种结果都不影响退出码、都不产生写调用。`--json` 新增 `unverifiableCharters`（对象数组，按清单顺序，每项 `{"id": <岗位id>, "reason": "empty" | "tooLong"}`）。
+  - 安装器「下一步」话术（`_next_step`），前两条逐字照 spec 详细设计 3：「章程过期」→ `章程是旧版：这句负责内容只在建 Bot 时写入一次，Orca 没有修改界面；要核对一致只能删除该 Bot 后重跑（会重新出卡并填入新句，会丢该 Bot 的聊天记录，建好后要重新关联项目）；忽略也不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）`（更新器「要你动手」类别 1 在句前加 `<岗位名> Bot：`，两处共用这一句，不再嵌入新句全文）；「无法核对」且成因为 `tooLong` → `已建但章程无法完整核对：负责内容超过 120 字，Orca 的负责内容字段只保留前 120 字；这句只在建 Bot 时写入一次、没有修改界面，忽略不影响章程生效（章程本体在 SOUL.md 与岗位技能里，照常生效）`；成因为 `empty` → 既有「已建但未读到章程（specialty 为空），暂无法核对」不变。
+  - 更新器（`scripts/update.py`）：阶段 6 读取安装后清单**只取每个岗位的 `name`，不再读 `purpose`**；「要你动手」类别 1 改为同源判定——条目文本 = `<岗位名> Bot：` + 安装器「章程过期」话术全文（更新器不再自嵌新句全文）；逐岗位行章程列新增两种「无法核对」显示，按安装器 `unverifiableCharters` 的 `reason` 选（安装器 JSON 缺该键按空数组）：`tooLong` → `章程：无法核对（字段限 120 字）`、`empty` → `章程：无法核对（未读到章程）`；**章程无法核对的岗位不进「要你动手」**（无需动手）；计数行「章程要改 C」仍只数 `inst.staleCharters`（不计无法核对）；`--json` 新增 `unverifiableCharters`（原样透传安装器）。
+  - README.md 两处：③ 建 Bot 段「以后要改这句话，在 Bot 的设置里改章程，或者直接告诉它。」改为「这句话只在建 Bot 时填一次，Orca 没有事后修改它的界面；以后负责内容表里的话改了，按下面「更新」跑一条命令，照它列的「要你动手」处理。」；「更新」节括注「章程是旧版的 Bot（到它的设置里改第一段，或者直接对它说）」改为「章程是旧版的 Bot（这句负责内容只在建 Bot 时填一次、没有修改界面；要核对一致只能删除该 Bot 后重跑，会丢它的聊天记录；忽略也不影响章程生效）」。改后全文不含禁词 `设置里改`、含新锚点 `只在建 Bot 时填一次`。
+
+- [x] **Step 1: 按新稿 spec「测试同步」节补/改失败用例（三套测试，先失败复现）**
+
+`tests/test_install.py`（既有「章程过期与无法核对」用例改写；夹具给某一岗位一条 ≥121 码点的长负责内容；git 桩已有 `rev-parse HEAD` 分支不动）：① 长章程岗位 `specialty` 恰为该负责内容前 120 码点 → 「已建」，不进 `staleCharters` / `unverifiableCharters`；② 为其他文本（如带「…」的 84 字显示截断文）→ 「已建·章程无法核对」，「下一步」含「无法完整核对」「前 120 字」「忽略不影响章程生效」，不含「章程是旧版」「设置里」，`unverifiableCharters` 含 `{id, reason: tooLong}`，`staleCharters` 不含它；③ 短章程（≤120）岗位 `specialty` 不同 → 「已建·章程过期」，「下一步」为新话术（含「只在建 Bot 时写入一次」「删除该 Bot 后重跑」「忽略也不影响章程生效」），不含「设置里」与该岗位 purpose 全文，`staleCharters` 含它；④ `specialty` 为空 → 既有「未读到章程」话术不变，`unverifiableCharters` 含 `{id, reason: empty}`；⑤ 归一化：短章程岗位 `specialty` 带首尾空白、连续空格或 U+3000 → 按 `app120` 归一化后相等即「已建」；⑥ 以上均无写调用、退出码不变。`tests/test_update.py`：章程过期用例断言改为「要你动手」含「章程是旧版」「只在建 Bot 时写入一次」「删除该 Bot 后重跑」「忽略也不影响章程生效」、不含该岗位 purpose 全文与「设置里」；新增章程无法核对用例：逐岗位行为「统筹官 | 技能：… | 章程：无法核对（字段限 120 字）」、「要你动手」无该岗位条目、计数行「章程要改」不计它、`reason` 为 `empty` 时显示「无法核对（未读到章程）」、`--json` 原样透传 `unverifiableCharters`。`tests/test_readme.py`：`test_readme_install_section_is_complete` 新增锚点 `只在建 Bot 时填一次`、禁词新增 `设置里改`，其余锚点与禁词不变。
+
+- [x] **Step 2: 确认 RED**
+
+`python3 -m unittest discover -s tests -p "test_install.py" -v`、`python3 -m unittest discover -s tests -p "test_update.py" -v`、`python3 -m unittest discover -s tests -p "test_readme.py" -v`（`tests/` 无 `__init__.py`，一律用 discover 形态，不能写成 `tests.test_install`）新用例全部失败（行为缺失），既有用例不误红。
+
+- [x] **Step 3: 实现 `scripts/install.py` 阶段 3 复修**
+
+按 Interfaces 落地：`app120`（`re` + `unicodedata`）；三档判定与 `unverifiable_charters`（含 `empty` / `tooLong` 成因，按清单顺序）；`--json` 新增 `unverifiableCharters`、`staleCharters` 收窄为「短章程且确实不同」；`_next_step` 两条新话术逐字照 spec 详细设计 3；`empty` 话术不变。不改阶段 1 构建、阶段 3 出卡动作（`bot create --offer` 的调用与判定）、退出码与其余 JSON 字段。
+
+- [x] **Step 4: 实现 `scripts/update.py` 对应改动**
+
+按 Interfaces 落地：阶段 6 只取 `name`；类别 1 同源判定与 `<岗位名> Bot：` 前缀；逐岗位行两种「无法核对」显示（安装器 JSON 缺键按空数组）；无法核对岗位不进「要你动手」、计数行不计；`--json` 透传 `unverifiableCharters`。
+
+- [x] **Step 5: 改 `README.md` 两处，确认 GREEN 并全量回归，交付报告**
+
+`python3 -m unittest discover -s tests -p "test_readme.py" -v`、`-p "test_install.py"`、`-p "test_update.py"` 全绿；`bash tests/run-all.sh` 退出 0（`ALL GREEN`）；`grep -n '设置里改' README.md` 无输出；`grep -c '只在建 Bot 时填一次' README.md` 为 2。`git status --porcelain` 核对改动面恰为上述 6 个文件，外加 spec.md 与 plan.md 的既有未提交改动（梳理师与本计划修订所有，不属于本任务交付面，勿动勿提交）。报告载明三套测试 RED→GREEN 证据与全量回归证据。全部改动保持未提交，零 git 写操作。
+
 ---
 
 ## 交付后验收（业主 / 统筹官执行，非开发任务）
 
 以下对应 spec 验收判据 4–8，需真机 Orca 与真实检出，由统筹官在开发交付、过审入库后组织业主执行。**前置：既有安装迁移按 spec §方案 8 一次性手工执行**（把现有检出整个 `mv` 到 `~/mortise`、重跑安装器登记新路径、到 Orca 里手动移除旧登记——仓根 + 9 条岗位包路径、每个 Bot 重新关联项目），在「更新器真机」之前完成。
 
-- [ ] **旧登记识别（spec 验收 4）：** 在本机（Orca 里仍有指向桌面旧检出 `seats/orca/` 下 9 条岗位包登记）对 `~/mortise` 运行安装器，汇总末尾列出 9 条「旧位置登记」；桌面检出的仓根路径不以 `seats/orca` 为父，不列入。
-- [ ] **更新器真机（spec 验收 5，迁移后做）：** `python3 ~/mortise/scripts/update.py` 在已是最新时打印「已是最新，未拉取」、退出 0；远端有新提交时打印「Mortise 更新结果」，首行含「→」与两个短哈希，「要你动手」列出章程过期与旧位置登记；`orca repo list --json` 条目数除新增岗位外不变；`~/mortise/.install-state.json` 存在、`commit` 等于 `git -C ~/mortise rev-parse HEAD`、`git status --porcelain` 不显示它。
+- [x] **旧登记识别（spec 验收 4）：** 在本机（Orca 里仍有指向桌面旧检出 `seats/orca/` 下 9 条岗位包登记）对 `~/mortise` 运行安装器，汇总末尾列出 9 条「旧位置登记」；桌面检出的仓根路径不以 `seats/orca` 为父，不列入。
+- [ ] **更新器真机（spec 验收 5，迁移后做）：** `python3 ~/mortise/scripts/update.py` 在已是最新时打印「已是最新，未拉取」、退出 0；远端有新提交时打印「Mortise 更新结果」，首行含「→」与两个短哈希，逐岗位行里统筹官为「章程：无法核对（字段限 120 字）」（其负责内容 190 码点，现存 specialty 是带「…」的 84 字显示截断文），其余 8 个短章程岗位不出现「章程：要改」或「无法核对」，「要你动手」列出旧位置登记、不含「章程是旧版」，全文不含「设置里」；`orca repo list --json` 条目数除新增岗位外不变；`~/mortise/.install-state.json` 存在、`commit` 等于 `git -C ~/mortise rev-parse HEAD`、`git status --porcelain` 不显示它。
 - [ ] **提示词闭环（spec 验收 6）：** 在未安装的机器（或先把 `~/mortise` 改名）上从 README 复制首装提示词发给任一 Bot → Bot 克隆到 `~/mortise`、跑安装器、转告「Mortise 安装结果」表；再发一次同一提示词 → `ls -d ~/mortise` 唯一、`orca repo list` 条目不变、无第二份检出。
-- [ ] **变更比对正确性（spec 验收 7）：** 手工把 `.install-state.json` 的 `commit` 改成上游任一旧提交后运行更新器，逐岗位行列出的技能名与 `git log --name-only <旧>..HEAD -- seats/orca/<岗位id>/` 的结果一致。
-- [ ] **失败路径（spec 验收 8）：** 断网后运行 `python3 ~/mortise/scripts/update.py` → stderr 含 git 输出与「已停下」，退出 1，`git reflog` 无新记录，基线文件内容不变。
+- [x] **变更比对正确性（spec 验收 7）：** 手工把 `.install-state.json` 的 `commit` 改成上游任一旧提交后运行更新器，逐岗位行列出的技能名与 `git log --name-only <旧>..HEAD -- seats/orca/<岗位id>/` 的结果一致。
+- [x] **失败路径（spec 验收 8）：** 断网后运行 `python3 ~/mortise/scripts/update.py` → stderr 含 git 输出与「已停下」，退出 1，`git reflog` 无新记录，基线文件内容不变。
