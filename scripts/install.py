@@ -451,7 +451,10 @@ def phase_offer(ctx: InstallContext) -> None:
                 {"id": rid, "name": legacy_bot["name"], "charterStale": stale}
             )
             if ctx.dry_run:
-                ctx.say(f"跳过出卡：{legacy_bot['name']}（旧名待改名）")
+                if exact_count:
+                    ctx.say(f"跳过出卡：{legacy_bot['name']}（旧名多余）")
+                else:
+                    ctx.say(f"跳过出卡：{legacy_bot['name']}（旧名待改名）")
         if misspelled_bot is not None:
             ctx.misspelled_names.append({"id": rid, "name": misspelled_bot["name"]})
             if ctx.dry_run:

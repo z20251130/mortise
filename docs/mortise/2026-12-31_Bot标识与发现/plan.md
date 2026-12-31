@@ -136,19 +136,19 @@ Expected: OK（既有话术常量同源、顺序/计数、缺键过滤用例全�
 - Consumes: 无跨任务接口（夹具即并存形态：`bots_fixture() + [{"name": "统筹官", "specialty": OLD_COORDINATOR_CHARTER}]`）。
 - Produces: 无——JSON 键、`offer_status`、退出码一概不变（并存时岗位状态仍由第①档定，:495 的 `STATUS_LEGACY_RENAME` 赋值只在无精确命中时到达，不动）。
 
-- [ ] **Step 1: 改失败断言**——并存用例里把 `self.assertIn("跳过出卡：统筹官（旧名待改名）", plain.stdout)` 替换为：
+- [x] **Step 1: 改失败断言**——并存用例里把 `self.assertIn("跳过出卡：统筹官（旧名待改名）", plain.stdout)` 替换为：
 
 ```python
 self.assertIn("跳过出卡：统筹官（旧名多余）", plain.stdout)
 self.assertNotIn("旧名待改名", plain.stdout)
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `python3 -m unittest discover -s tests -p "test_install.py"`
 Expected: FAIL with "旧名多余' not found"。
 
-- [ ] **Step 3: 实现 `scripts/install.py:454` 分支**
+- [x] **Step 3: 实现 `scripts/install.py:454` 分支**
 
 ```python
 if ctx.dry_run:
@@ -158,7 +158,7 @@ if ctx.dry_run:
         ctx.say(f"跳过出卡：{legacy_bot['name']}（旧名待改名）")
 ```
 
-- [ ] **Step 4: 跑测试确认通过（含仅旧名形态回归）**
+- [x] **Step 4: 跑测试确认通过（含仅旧名形态回归）**
 
 Run: `python3 -m unittest discover -s tests -p "test_install.py"`
 Expected: OK——`test_legacy_name_with_fresh_charter_pends_rename_and_never_cards` 等仅旧名用例继续绿（归档稿话术与验收 2 不变）。
