@@ -461,7 +461,7 @@ def render_expected_tree(root: Path, target: str = "orca") -> dict[str, bytes]:
 def build_project(root: Path, target: str = "orca") -> None:
     """按场景全量构建：临时目录渲染 -> 原子替换 seats/<target>/ 子树，旧岗位不残留。
 
-    seats/ 根不存在时先创建；seats/ 根本身与别的场景目录不动；替换失败回滚；
+    seats/ 根不存在时先创建，已存在也补 chmod 0755；别的场景目录不动；替换失败回滚；
     seats/ 根或目标子树根为有效软链时报错拒绝（软链），不穿透写入。
     """
     root = Path(root)
@@ -489,7 +489,7 @@ def build_project(root: Path, target: str = "orca") -> None:
             seats_root.unlink()
         if not seats_root.exists():
             seats_root.mkdir()
-            seats_root.chmod(PRODUCT_DIR_MODE)
+        seats_root.chmod(PRODUCT_DIR_MODE)
         target_dir = seats_root / target
         previous = tmp / "previous-target"
         moved_previous = False

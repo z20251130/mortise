@@ -63,6 +63,9 @@ class BuildAndHarnessTests(unittest.TestCase):
     def test_fixture_build_generates_seats_with_pinned_modes(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_root(Path(td))
+            # 预置已存在的 seats/ 根为 0775：build 后应被补 chmod 回 0755。
+            (root / "seats").mkdir()
+            (root / "seats").chmod(0o775)
             old_umask = os.umask(0)
             try:
                 build.build_project(root)

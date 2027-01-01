@@ -150,19 +150,19 @@ Expected: PASS
 - Consumes: `PRODUCT_DIR_MODE`（现值 0o755，不改）。
 - Produces: build 后全树（含已存在的 seats/ 根）定值自洽；Task 4 验收 2 的复位依赖「跑一次 build 即回 0644/0755」。
 
-- [ ] **Step 1: 改测试（先红）**：在 test_fixture_build_generates_seats_with_pinned_modes 的 make_fixture_root（:65）之后加：
+- [x] **Step 1: 改测试（先红）**：在 test_fixture_build_generates_seats_with_pinned_modes 的 make_fixture_root（:65）之后加：
 
 ```python
             (root / "seats").mkdir()
             (root / "seats").chmod(0o775)
 ```
 
-- [ ] **Step 2: 跑该用例验证失败**
+- [x] **Step 2: 跑该用例验证失败**
 
 Run: `python3 -m unittest tests.test_build.BuildAndHarnessTests.test_fixture_build_generates_seats_with_pinned_modes -v`
 Expected: FAIL（旧实现不 chmod 已存在根，seats/ 留在 0775）
 
-- [ ] **Step 3: 实现**（build.py:490-492，确保存在后无条件 chmod）：
+- [x] **Step 3: 实现**（build.py:490-492，确保存在后无条件 chmod）：
 
 ```python
         if not seats_root.exists():
@@ -172,7 +172,7 @@ Expected: FAIL（旧实现不 chmod 已存在根，seats/ 留在 0775）
 
   build_project docstring（:464）同步：「seats/ 根不存在时先创建；seats/ 根本身与别的场景目录不动；」→「seats/ 根不存在时先创建，已存在也补 chmod 0755；别的场景目录不动；」
 
-- [ ] **Step 4: 跑该用例验证通过**
+- [x] **Step 4: 跑该用例验证通过**
 
 Run: 同 Step 2
 Expected: PASS
