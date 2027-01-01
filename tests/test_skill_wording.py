@@ -126,23 +126,20 @@ class SkillWordingTests(unittest.TestCase):
         self.assertIn("岗位包的物理文件边界", text)
 
     def test_charter_template_carries_dispatch_routing_contract(self):
-        """章程模板按 spec 落「向其他岗位派活」契约词（R-2 测试同步 needles：
-        「绝不向名字不带标识」「先问业主」「worker-start」「回统筹官一律用」
-        「里写着「你是**」），并消费两个寻址变量、带危险信号两行。
+        """章程模板「向其他岗位派活」节为三条契约（R-2 测试同步 needles：
+        「内部 Bot 直接派」「orchestration worker-start」「不要 git commit」
+        「别自己换办法」），并消费两个寻址变量。
 
         此处锁模板源；seats/ 与 src/ 的逐字节同步由 build --check 证明。
         """
         text = (SRC_ROOT / "harness/using-mortise.md.tmpl").read_text(encoding="utf-8")
         self.assertIn("## 向其他岗位派活", text)
-        self.assertIn("绝不向名字不带标识", text)
-        self.assertIn("先问业主", text)
         self.assertIn("orchestration worker-start", text)
-        self.assertIn("回统筹官一律用", text)
-        self.assertIn("里写着「你是**", text)
         self.assertIn("{{ROLE_BOT_NAME}}", text)
         self.assertIn("{{ALL_BOT_NAMES}}", text)
-        self.assertIn("「同名不问」", text)
-        self.assertIn("「三步没走完不算找不到」", text)
+        self.assertIn("内部 Bot 直接派", text)
+        self.assertIn("不要 git commit", text)
+        self.assertIn("别自己换办法", text)
 
     def test_inline_script_invocations_carry_interpreter_prefix(self):
         """围栏外的脚本调用必须带 bash/python3 前缀。
