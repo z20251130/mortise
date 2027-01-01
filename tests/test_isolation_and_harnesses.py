@@ -546,13 +546,14 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             for legacy in ("危险信号", "借外部先问", "认签名", "回统筹官一律用", "九岗", "静默"):
                 self.assertNotIn(legacy, charter, rid)
 
-    def test_charter_skill_in_each_seat_demands_final_message_answers(self):
-        """每个岗位章程都要求把回答、提问与证据写进最终消息（需求 20261230190912 验收 3）。"""
+    def test_charter_skill_in_each_seat_leads_with_conclusion_by_default(self):
+        """每个岗位章程都要求回复默认一行、结论先行（需求 20270101023434）。"""
         for rid in ROLE_IDS:
             charter = (
                 MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
             ).read_text(encoding="utf-8")
-            self.assertIn("写进最终消息", charter, rid)
+            self.assertIn("默认一行", charter, rid)
+            self.assertNotIn("一律写进最终消息", charter, rid)
 
     def test_coordinator_charter_alone_carries_decision_request_discipline(self):
         """统筹官章程（且仅统筹官）含「回件转决定请求」纪律句；探针短语不落其他产物（需求 20261231203726 验收 3）。"""
