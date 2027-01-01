@@ -1,4 +1,4 @@
-- 水位：BUG-018
+- 水位：BUG-020
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -196,3 +196,39 @@
 - 修法：三选一：① --check 只比内容与可执行位，不比 git 不跟踪的 group/other 写位；② build.py 对 seats/ 顶层目录也 chmod（补 :492 的缺口）并在文档写明「新 worktree 先跑一次 build」；③ Orca worktree 建后钩子跑一次 build。归工作区支持线裁。
 - 核验：scripts/build.py:54-55 常量 0o755/0o644；:483-492 build 写出时显式 chmod（只到 seats_root=seats/orca）；:542-545 --check 对每个文件比 S_IMODE；:552-555 对 seats/ 顶层目录比 S_IMODE；AGENTS.md:19 提交前 --check 零漂移。实测 2027-01-01：主仓 --check 通过；Orca worktree --check 156 处权限漂移（79 目录 + 77 文件，无内容差异）；build 后剩 seats/ 一处；chmod 755 seats 后通过
 - 需求引用：[2026-12-31_工作区支持](docs/mortise/2026-12-31_工作区支持/README.md)
+
+## BUG-019 seats/ 为他人属主目录时 build 的无条件 chmod 0755 新增 PermissionError 失败路径
+
+- 定级：次要
+- 定级依据：触发前提是多用户共享检出且 seats/ 他人属有，单用户 Orca worktree／主仓流程不可达；失败发生在任何写盘前、形态干净，不阻塞合入
+- 类型：稳定
+- 端：脚本
+- 位置：
+  - scripts/build.py:492
+  - scripts/build.py:617-620
+- 现象与机制：
+  1. 多用户共享检出中 seats/ 目录属他人且本用户无写权，跑 python3 scripts/build.py
+  2. build_project 对已存在 seats/ 根无条件 chmod 0755，chmod 抛 PermissionError
+  3. main 的 OSError 兜底打印「build: 文件系统错误」并 exit 1；staging 全在临时目录、finally 清理，无部分状态无数据风险
+- 影响面：仅多用户共享检出场景；单用户流程（Orca worktree、主仓）不可达；测试未覆盖多用户属主形态
+- 修法：chmod 前探测写权或 try/except 转为更可读的报错信息；维持现状亦可接受（失败干净、方向与规格「执法在写出时刻」一致）
+- 核验：审计官终审亲核：scripts/build.py:492 无条件 chmod、:617-620 main OSError 兜底打印并 exit 1、staging 在临时目录且 finally 清理，失败先于一切写盘
+- 需求引用：[2027-01-02_权限体检口径修正](docs/mortise/2027-01-02_权限体检口径修正/README.md)
+
+## BUG-020 seats/ 为普通文件的病态输入下 build 先 chmod 再失败，残留模式位
+
+- 定级：次要
+- 定级依据：输入病态不可达（seats/ 由构建器与检出产生、恒为目录），新旧实现失败结局一致，唯一差异是病态文件残留模式位，无现实用户可见表现
+- 类型：缺陷、卫生
+- 端：脚本
+- 位置：
+  - scripts/build.py:490-492
+  - scripts/build.py:617-620
+- 现象与机制：
+  1. 病态构造 seats/ 为普通文件后跑 python3 scripts/build.py
+  2. build_project 对已存在 seats/ 无条件 chmod 成功（普通文件得 0755），随后子树换入 rename 抛 NotADirectoryError [Errno 20]
+  3. main 捕 OSError 打印「build: 文件系统错误」并 exit 1；新旧实现在同一点同异常同退出码，用户可见结局一致
+- 影响面：仅病态手工构造可达；正常流程（构建器写出、git 检出）seats/ 恒为目录
+- 修法：可加 is_dir() 判定；统筹官裁定维持搁置（计划简报为权威、真实流程输入不可达、加判定偏离计划），终审复核裁定成立维持搁置
+- 核验：审计官终审沙盒微实验：chmod 普通文件得 0755；非目录父节点下 seats/orca 的 exists()/is_symlink() 均 False；rename 抛 NotADirectoryError [Errno 20] → main 捕 OSError exit 1；新旧实现同点同异常同退出码（Task 3 审查次要发现同源）
+- 需求引用：[2027-01-02_权限体检口径修正](docs/mortise/2027-01-02_权限体检口径修正/README.md)
