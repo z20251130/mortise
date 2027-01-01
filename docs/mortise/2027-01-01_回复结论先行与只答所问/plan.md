@@ -74,7 +74,7 @@ Expected: FAIL——现有章程含「一律写进最终消息」且不含「默
 - Consumes: Task 1 的两个关键词断言（新模板句必须含「默认一行」、不得含「一律写进最终消息」）。
 - Produces: 无下游任务；本任务产出即终态。
 
-- [ ] **Step 1: 模板两行**
+- [x] **Step 1: 模板两行**
 
 基线 `:34` 整句换成（spec 示例，可改写但须含「默认一行」，与原句等长）：
 
@@ -82,7 +82,7 @@ Expected: FAIL——现有章程含「一律写进最终消息」且不含「默
 
 基线 `:32` 末词「携带证据陈述」→「引命令与退出码陈述」，整行其余逐字不动。
 
-- [ ] **Step 2: 技能四行（`src/skills/verification-before-completion/SKILL.md`）**
+- [x] **Step 2: 技能四行（`src/skills/verification-before-completion/SKILL.md`）**
 
 - `:10`：「宣称与证据一律写进最终消息」→「宣称带一行证据」（如 `**核心原则：** 先证据，后宣称，永远如此；宣称带一行证据。`）
 - `:31`：`- 若否：在最终消息里引命令与退出码陈述真实状态`
@@ -91,12 +91,12 @@ Expected: FAIL——现有章程含「一律写进最终消息」且不含「默
 
 铁律、`:20`、`:29` 及其余各行逐字不动。
 
-- [ ] **Step 3: 重建 seats**
+- [x] **Step 3: 重建 seats**
 
 Run: `python3 scripts/build.py && python3 scripts/build.py --check`
 Expected: 两次都 exit 0（重建九岗章程与技能副本，零漂移）。
 
-- [ ] **Step 4: 锚点转绿 + 守卫随全套跑绿**
+- [x] **Step 4: 锚点转绿 + 守卫随全套跑绿**
 
 Run: `cd tests && python3 -m unittest test_isolation_and_harnesses.IsolationAndHarnessIntegrationTests.test_charter_skill_in_each_seat_leads_with_conclusion_by_default`
 Expected: PASS
@@ -104,7 +104,7 @@ Expected: PASS
 Run: `bash tests/run-all.sh`
 Expected: exit 0、打印 `ALL GREEN`（`[1/3]` 即 `--check` 零漂移；Python 套件含 R1–R5 红线与场景名守卫——红即反目标 1）。
 
-- [ ] **Step 5: 验收 2/3 只读抽查（不新增测试代码）**
+- [x] **Step 5: 验收 2/3 只读抽查（不新增测试代码）**
 
 Run: `grep -L '默认一行' seats/orca/*/.agents/skills/using-mortise/SKILL.md; grep -rl '一律写进最终消息' seats/orca/; grep -rl '携带证据' seats/orca/; grep -L '退出码' seats/orca/*/.agents/skills/verification-before-completion/SKILL.md`
 Expected: 四条均空输出（九岗章程含「默认一行」；全 seats 无「一律写进最终消息」「携带证据」；九岗验证技能含「退出码」）。
