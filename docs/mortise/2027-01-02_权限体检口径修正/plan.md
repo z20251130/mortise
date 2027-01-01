@@ -72,7 +72,7 @@ Expected: PASS
 - Consumes: Task 1 的 `漂移(可执行位)` 标签（本任务测试不再依赖任何权限标签）。
 - Produces: `check_project` 目录零比对契约——目录任何模式都不产生 issue；Task 4 验收 1/2 消费。
 
-- [ ] **Step 1: 改测试（先红）**：
+- [x] **Step 1: 改测试（先红）**：
   - :391 注释改「旧产物目录（含悬空软链）要报；目录权限不再比。」
   - :396-399 四行改两行（0777 后直接全绿断言，尾随重建删去）：
 
@@ -95,12 +95,12 @@ Expected: PASS
             self.assertEqual(build.check_project(root), [])
 ```
 
-- [ ] **Step 2: 跑这两个用例验证失败**
+- [x] **Step 2: 跑这两个用例验证失败**
 
 Run: `python3 -m unittest tests.test_build.BuildAndHarnessTests.test_check_detects_byte_drift_stray_files_caches_and_legacy_products tests.test_build.BuildAndHarnessTests.test_check_tolerates_umask_002_checkout_modes -v`
 Expected: 两个 FAIL（旧实现仍报目录权限）
 
-- [ ] **Step 3: 删两处目录权限比对**（软链检查保留）：
+- [x] **Step 3: 删两处目录权限比对**（软链检查保留）：
   - 删 seats/ 根比对块（:552-555，`target_seat` 起的子树扫描保留）：
 
 ```python
@@ -121,7 +121,7 @@ Expected: 两个 FAIL（旧实现仍报目录权限）
                         )
 ```
 
-- [ ] **Step 4: check_project docstring 第二段整段替换为新口径**（消息正文措辞不锁，语义须含：文件只比内容与可执行位、目录不比权限模式、seats/ 根模式检查不再保留）：
+- [x] **Step 4: check_project docstring 第二段整段替换为新口径**（消息正文措辞不锁，语义须含：文件只比内容与可执行位、目录不比权限模式、seats/ 根模式检查不再保留）：
 
 ```
     返回差异描述列表（空列表代表完全同步）。同时反扫 ``seats/<target>/``
@@ -133,7 +133,7 @@ Expected: 两个 FAIL（旧实现仍报目录权限）
 
   模块 docstring 已核对无权限比对表述，不改。
 
-- [ ] **Step 5: 跑这两个用例验证通过**
+- [x] **Step 5: 跑这两个用例验证通过**
 
 Run: 同 Step 2
 Expected: PASS
