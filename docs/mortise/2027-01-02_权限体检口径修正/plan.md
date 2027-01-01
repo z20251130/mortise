@@ -187,12 +187,12 @@ Expected: PASS
 - Consumes: Task 1–3 全部落地后的工作树。
 - Produces: spec 验收判据 1–4 的实测结果。
 
-- [ ] **Step 1: 验收 1——权限比对已删实证**：本 worktree 直接跑，不 build、不 chmod 绕法
+- [x] **Step 1: 验收 1——权限比对已删实证**：本 worktree 直接跑，不 build、不 chmod 绕法
 
 Run: `python3 scripts/build.py --check`
 Expected: 退出 0
 
-- [ ] **Step 2: 验收 2——反目标 1/2 实测，随后复位**：
+- [x] **Step 2: 验收 2——反目标 1/2 实测，随后复位**：
 
 ```bash
 f=$(find seats/orca -type f | head -1); chmod +x "$f"
@@ -204,12 +204,12 @@ python3 scripts/build.py                            # 复位（含 Task 3 的根
 
 Expected: 依次 `exit=1`（点名 +x 文件）、`exit=0`；复位后再跑 `--check` 退出 0。
 
-- [ ] **Step 3: 验收 3**
+- [x] **Step 3: 验收 3**
 
 Run: `bash tests/run-all.sh`
 Expected: 退出 0，含 `ALL GREEN`
 
-- [ ] **Step 4: 验收 4**
+- [x] **Step 4: 验收 4**
 
 Run: `git diff --stat`
 Expected: 文件清单恰为 `scripts/build.py`、`tests/test_build.py`
