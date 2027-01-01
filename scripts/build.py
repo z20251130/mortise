@@ -540,10 +540,10 @@ def check_project(root: Path, target: str = "orca") -> list[str]:
             if disk.read_bytes() != expected[rel]:
                 issues.append(f"漂移: {rel}")
             mode = stat.S_IMODE(disk.stat().st_mode)
-            if mode != PRODUCT_FILE_MODE:
+            if bool(mode & stat.S_IXUSR) != bool(PRODUCT_FILE_MODE & stat.S_IXUSR):
                 issues.append(
-                    f"漂移(文件权限): {rel}"
-                    f"（应为 {oct(PRODUCT_FILE_MODE)}，实际 {oct(mode)}）"
+                    f"漂移(可执行位): {rel}"
+                    f"（写出定值 {oct(PRODUCT_FILE_MODE)}，实际 {oct(mode)}）"
                 )
     seats = root / "seats"
     if seats.is_symlink():

@@ -39,13 +39,13 @@
 **Interfaces:**
 - Produces: `check_project(root: Path, target: str = "orca") -> list[str]` 文件分支仅在标签 `漂移(可执行位)` 下报 owner 执行位与写出定值不一致；Task 2 的 umask 回归与 Task 4 验收 2 消费「该标签出现即退出 1」。
 
-- [ ] **Step 1: 改测试（先红）**：test_build.py:366 注释「文件权限漂移」改「文件可执行位漂移」；:389 断言子串 `"漂移(文件权限)"` 改 `"漂移(可执行位)"`。
-- [ ] **Step 2: 跑该用例验证失败**
+- [x] **Step 1: 改测试（先红）**：test_build.py:366 注释「文件权限漂移」改「文件可执行位漂移」；:389 断言子串 `"漂移(文件权限)"` 改 `"漂移(可执行位)"`。
+- [x] **Step 2: 跑该用例验证失败**
 
 Run: `python3 -m unittest tests.test_build.BuildAndHarnessTests.test_check_detects_byte_drift_stray_files_caches_and_legacy_products -v`
 Expected: FAIL 于 :389（旧实现只报 `漂移(文件权限)`）
 
-- [ ] **Step 3: 实现可执行位比对**（build.py:542-546，`mode` 取值行保留）：
+- [x] **Step 3: 实现可执行位比对**（build.py:542-546，`mode` 取值行保留）：
 
 ```python
             if bool(mode & stat.S_IXUSR) != bool(PRODUCT_FILE_MODE & stat.S_IXUSR):
@@ -55,7 +55,7 @@ Expected: FAIL 于 :389（旧实现只报 `漂移(文件权限)`）
                 )
 ```
 
-- [ ] **Step 4: 跑该用例验证通过**
+- [x] **Step 4: 跑该用例验证通过**
 
 Run: 同 Step 2
 Expected: PASS

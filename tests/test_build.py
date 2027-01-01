@@ -363,7 +363,7 @@ class BuildAndHarnessTests(unittest.TestCase):
             self.assertTrue(any("漂移(字节码缓存)" in i for i in cache_issues), cache_issues)
             self.assertTrue(any("bad.pyc" in i for i in cache_issues), cache_issues)
 
-            # 多余空目录、跨岗位目录软链、文件软链、文件权限漂移、旧产物悬空软链都要报。
+            # 多余空目录、跨岗位目录软链、文件软链、文件可执行位漂移、旧产物悬空软链都要报。
             build.build_project(root)
             empty_dir = root / "seats/orca/reviewer/.agents/skills/extra-empty"
             empty_dir.mkdir(mode=0o755)
@@ -386,7 +386,7 @@ class BuildAndHarnessTests(unittest.TestCase):
 
             build.build_project(root)
             (root / "seats/orca/reviewer/.agents/skills/using-mortise/SKILL.md").chmod(0o755)
-            self.assertTrue(any("漂移(文件权限)" in i for i in build.check_project(root)))
+            self.assertTrue(any("漂移(可执行位)" in i for i in build.check_project(root)))
 
             # 旧产物目录（含悬空软链）、目录权限漂移，都要报。
             build.build_project(root)
