@@ -41,7 +41,7 @@
 - Consumes: 无。
 - Produces: 测试 `test_charter_skill_in_each_seat_leads_with_conclusion_by_default`，锁两个关键词——九岗章程含「默认一行」、不含「一律写进最终消息」。Task 2 的新模板句必须同时满足。
 
-- [ ] **Step 1: 改写锚点测试**
+- [x] **Step 1: 改写锚点测试**
 
 测试名与 docstring 如实改，`assertIn("写进最终消息")` 整句断言换成新句关键词：
 
@@ -56,7 +56,7 @@
             self.assertNotIn("一律写进最终消息", charter, rid)
 ```
 
-- [ ] **Step 2: 跑测试确认红（章程仍是旧文案）**
+- [x] **Step 2: 跑测试确认红（章程仍是旧文案）**
 
 Run: `cd tests && python3 -m unittest test_isolation_and_harnesses.IsolationAndHarnessIntegrationTests.test_charter_skill_in_each_seat_leads_with_conclusion_by_default`
 Expected: FAIL——现有章程含「一律写进最终消息」且不含「默认一行」，两条断言都红。
