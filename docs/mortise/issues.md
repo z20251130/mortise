@@ -1,4 +1,4 @@
-- 水位：BUG-020
+- 水位：BUG-022
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -211,3 +211,48 @@
 - 修法：可加 is_dir() 判定；统筹官裁定维持搁置（计划简报为权威、真实流程输入不可达、加判定偏离计划），终审复核裁定成立维持搁置
 - 核验：审计官终审沙盒微实验：chmod 普通文件得 0755；非目录父节点下 seats/orca 的 exists()/is_symlink() 均 False；rename 抛 NotADirectoryError [Errno 20] → main 捕 OSError exit 1；新旧实现同点同异常同退出码（Task 3 审查次要发现同源）
 - 需求引用：[2027-01-02_权限体检口径修正](docs/mortise/2027-01-02_权限体检口径修正/README.md)
+
+## BUG-021 writing-skills 的 bulletproofing.md <Good> 示例仍示范「没有例外」清单，与 :15 优先改写引导相抵触
+
+- 定级：次要
+- 定级依据：文档指导偏差、无运行期故障；同页 :15 与 SKILL.md:284-287 已明示优先改写，且 r3 spec 明示留白本轮暂不动该示例；不阻塞合入，记下来择期处理
+- 类型：文档、契约
+- 端：文档
+- 位置：
+  - src/skills/writing-skills/references/bulletproofing.md:15
+  - src/skills/writing-skills/references/bulletproofing.md:23-33
+- 现象与机制：
+  1. 代理按 writing-skills 包迭代纪律型 skill 进入 REFACTOR 阶段，查阅 references/bulletproofing.md
+  2. bulletproofing.md:15 引导「优先把绕过手法抽象为通用条件，改写进已有规则句；确有必要才用『没有例外』句式」
+  3. 紧随其后的 <Good> 示例仍只示范「没有例外」四项清单，既未展示改写进已有规则句的首选形态，也未说明此处为何属于「确有必要」例外
+  4. 与 testing-skills.md:190 的单句合并示范、SKILL.md:299「一条规则只写一处」并存，读者可能照 <Good> 复现清单式追加
+- 影响面：按此包编写纪律型 skill 的代理可能把「没有例外」清单当作默认形态，重新引入要收敛的膨胀；本轮观察组 5 份样本 1a/2c/3c 全达标，未实际复现
+- 修法：后续轮次把 <Good> 换成优先形态示例（或在示例前加「确无必要用清单时」限定并给单句合并正例），一并消解 r2 挂账
+- 核验：r2 Task 2 审查次要①（.mortise/workspace/plan/round-2/task-2-review.md）；r3 全分支终审报告次要 1（.mortise/workspace/plan/final-audit.md）逐行核过 bulletproofing.md:15、:23-33，testing-skills.md:190，SKILL.md:284-287、:299；git diff 1fc0371..6004daf 该文件仅 :47/:75 改动
+- 需求引用：[2027-01-02_skill迭代防膨胀](docs/mortise/2027-01-02_skill迭代防膨胀/README.md)
+
+## BUG-022 writing-skills SKILL.md 同一约束重复表述（自检约束在 REFACTOR 节与清单重复，记录去向四处各写一次）
+
+- 定级：次要
+- 定级依据：仅文档冗余、各表述语义一致无冲突，无运行表现；部分重复系 spec 强制保留原文所致，不阻塞合入
+- 类型：文档、卫生
+- 端：文档
+- 位置：
+  - src/skills/writing-skills/SKILL.md:286
+  - src/skills/writing-skills/SKILL.md:287
+  - src/skills/writing-skills/SKILL.md:299
+  - src/skills/writing-skills/SKILL.md:379
+  - src/skills/writing-skills/SKILL.md:381
+  - src/skills/writing-skills/SKILL.md:38
+  - src/skills/writing-skills/SKILL.md:270
+  - src/skills/writing-skills/SKILL.md:382
+  - src/skills/writing-skills/references/testing-skills.md:176
+  - src/skills/writing-skills/references/testing-skills.md:301
+- 现象与机制：
+  1. 同一节内读 SKILL.md：第 4 步自检「同一规则全篇只出现 1 处」与收口段「一条规则只写一处，别处只指向」重复，第 3 步「删掉被新句覆盖的旧句」与收口段重复，清单 :379/:381 再次复述
+  2. 全篇又见「测试记录写入交付报告或 references、不进正文」在 TDD 映射 :38、RED 段 :270、REFACTOR 收口 :299、核对清单 :382 四处各写一次，testing-skills.md:176/:301 另有两处
+  3. 这与该 skill 自身「一条规则只写一处」的示范相悖，读者会在同节读到同一约束两遍
+- 影响面：无用户可见运行表现，属文档冗余与自洽性瑕疵
+- 修法：后续轮次把收口段与自检合并表述，并把记录去向收为单句权威落点（其余处只指向）
+- 核验：r3 Task 1 审查次要（.mortise/workspace/plan/task-1-review.md）；r3 全分支终审报告次要 2（.mortise/workspace/plan/final-audit.md）以 nl -ba 逐行核对 SKILL.md:38/270/286/287/299/379/381/382 与 testing-skills.md:176/301
+- 需求引用：[2027-01-02_skill迭代防膨胀](docs/mortise/2027-01-02_skill迭代防膨胀/README.md)
