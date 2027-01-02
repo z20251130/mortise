@@ -98,11 +98,11 @@ Expected: 单测 FAIL（报 `coordinator 缺 随回件`）；`build.py --check` 
 - Consumes: Task 1 测试契约 `test_coordinator_charter_alone_carries_decision_request_discipline`；`scripts/build.py`（无参构建、`--check`）；`tests/run-all.sh`。
 - Produces: 无下游任务；产出即本需求可交付终态。
 
-- [ ] **Step 1: 原地替换 `src/roles.json:7` 中 `coordinator.positioning` 末句**
+- [x] **Step 1: 原地替换 `src/roles.json:7` 中 `coordinator.positioning` 末句**
 
 将末尾自「隔离派工的回件里，」起至句末的原 69 字旧句，同行原地替换为 Global Constraints 中的 64 字定稿句；`positioning` 前文、其余字段与其余八岗逐字不变（替换后 `positioning` 总长 251 字、无换行）。
 
-- [ ] **Step 2: 重建 `seats/` 并做零漂移校验**
+- [x] **Step 2: 重建 `seats/` 并做零漂移校验**
 
 Run:
 ```bash
@@ -110,7 +110,7 @@ python3 scripts/build.py && python3 scripts/build.py --check
 ```
 Expected: 退出 0；stdout 含 `构建完成：9 个岗位包` 与 `check 通过`。
 
-- [ ] **Step 3: 运行全套验证并确认通过**
+- [x] **Step 3: 运行全套验证并确认通过**
 
 Run:
 ```bash
