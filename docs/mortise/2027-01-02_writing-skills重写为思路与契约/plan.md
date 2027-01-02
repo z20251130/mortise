@@ -126,7 +126,7 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
 
 - [x] **Step 1: 跑既有 `tests/test_specialist_skills.py` 验证旧锚点变红**
 
-  Run: `python3 -B -m unittest tests.test_specialist_skills -v`
+  Run: `python3 -B -m unittest discover -s tests -p 'test_specialist_skills.py' -v`
   Expected: FAIL（`EXPECTED_FILES` 缺已删三文件，且旧测试命中已删除的旧术语）。
 
 - [x] **Step 2: 更新 `tests/test_specialist_skills.py` 两处锚点并验证变绿**
@@ -177,7 +177,7 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
         )
 ```
 
-  Run: `python3 -B -m unittest tests.test_specialist_skills -v`
+  Run: `python3 -B -m unittest discover -s tests -p 'test_specialist_skills.py' -v`
   Expected: OK。
 
 - [x] **Step 3: 更新 `src/roles.json:126-127` 并验证 `test_readme` 变红**
@@ -186,14 +186,14 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
   - `description`: `编写或重构 SKILL.md：先看无指引时模型怎么做，没问题不写；只用最简短的语言沉淀思路与契约，场景与示例按任务要求才写。`
   - `positioning`: `只做技能文档：先看无指引时模型怎么做，没问题就停手；按问题类型选配方、模板或禁令，用最简短的语言把思路与契约写成 SKILL.md，场景与示例按要求才写。`
 
-  Run: `python3 -B -m unittest tests.test_readme -v`
+  Run: `python3 -B -m unittest discover -s tests -p 'test_readme.py' -v`
   Expected: FAIL（`skill-writer` 职责行与新 `description` 不一致）。
 
 - [x] **Step 4: 同步 `README.md:16` 并验证 `test_readme` 变绿**
 
   仅将 `README.md:16`「九个角色速查」表技能编写师一行「职责」列改为新 `description`（负责内容表 `:63` 与其余文字不动）。
 
-  Run: `python3 -B -m unittest tests.test_readme -v`
+  Run: `python3 -B -m unittest discover -s tests -p 'test_readme.py' -v`
   Expected: OK。
 
 - [x] **Step 5: 重建 `seats/**` 并验证零漂移**
@@ -203,7 +203,7 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
 
 - [x] **Step 6: 跑相关测试套件确认全部通过**
 
-  Run: `python3 -B -m unittest tests.test_specialist_skills tests.test_readme tests.test_skill_wording tests.test_isolation_and_harnesses -v`
+  Run: `bash tests/run-all.sh`
   Expected: 退出 0，OK（0 失败、0 错误）。
 
 **Commit:** feat(roles,tests): 同步技能编写师定位与 README、更新测试锚点并重建 seats

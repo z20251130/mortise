@@ -297,8 +297,9 @@ class SpecialistSkillTests(unittest.TestCase):
 
     def test_writing_skills_contract_and_clean_references(self):
         """writing-skills 正文含「内容契约」两条与「先看没它时会怎样」（只锁句子在场，
-        不锁条数），全包无 TDD 术语、无「借口/危险信号」标题节、无已删旧参考引用，
-        并保留 render-graphs / CLAUDE_MD_TESTING / ../using- 洁净断言。
+        不锁条数），全包无 TDD 术语、无 ATX/Setext「借口/危险信号」标题节、
+        「借口/危险信号」全包恰 1 处、无已删旧参考引用，并保留
+        render-graphs / CLAUDE_MD_TESTING / ../using- 洁净断言。
         """
         text = self._skill_text("writing-skills")
         for needle in (
@@ -311,15 +312,31 @@ class SpecialistSkillTests(unittest.TestCase):
             "references/flowcharts.md",
         ):
             self.assertIn(needle, text, f"writing-skills/SKILL.md 缺少关键句: {needle}")
+        forbidden_heading = (
+            r"(?m)(?:^[ \t]*#+\s+.*(?:借口|危险信号)"
+            r"|^.*(?:借口|危险信号).*\n[ \t]*(?:=+|-+)[ \t]*$)"
+        )
+        term_lines = []
         for rel in (r for r in EXPECTED_FILES if r.startswith("writing-skills/")):
             body = self._module_file_text(rel)
-            self.assertNotRegex(body, r"(?m)^#+\s+.*(?:借口|危险信号)", rel)
+            self.assertNotRegex(body, forbidden_heading, rel)
             self.assertNotRegex(
                 body, r"(?<![A-Za-z0-9_])(?:RED|GREEN|REFACTOR|TDD)(?![A-Za-z0-9_])", rel
             )
             if rel.startswith("writing-skills/references/"):
                 for forbidden in ("压力", "借口", "危险信号"):
                     self.assertNotIn(forbidden, body, rel)
+            term_lines.extend(
+                f"{rel}: {line}"
+                for line in body.splitlines()
+                if "借口" in line or "危险信号" in line
+            )
+        # spec 验收 4：全包「借口|危险信号」匹配行恰 1 行（内容契约里的那一行）。
+        self.assertEqual(
+            len(term_lines),
+            1,
+            f"writing-skills 全包「借口|危险信号」应恰 1 处，实际: {term_lines}",
+        )
         for folder in SPECIALIST_SKILLS:
             for path in (SKILLS / folder).rglob("*"):
                 self.assertFalse(
