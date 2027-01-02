@@ -220,12 +220,12 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
 - Consumes: Task 1–2 全部产出与已合入的 `main` 基线。
 - Produces: spec 验收判据 1–6 的新鲜命令输出与退出码证据。
 
-- [ ] **Step 1: 验收 1——构建零漂移与全量测试套件**
+- [x] **Step 1: 验收 1——构建零漂移与全量测试套件**
 
   Run: `python3 scripts/build.py && python3 scripts/build.py --check && bash tests/run-all.sh`
   Expected: 退出 0，含「check 通过」与 `ALL GREEN`。
 
-- [ ] **Step 2: 验收 2——`SKILL.md` 与 `spec.md:46-89` 逐字相等（44 行）**
+- [x] **Step 2: 验收 2——`SKILL.md` 与 `spec.md:46-89` 逐字相等（44 行）**
 
 Run:
 ```bash
@@ -238,7 +238,7 @@ assert act == exp and len(act.splitlines()) == 44; print("PASS 2")
 ```
 Expected: 退出 0，`PASS 2`。
 
-- [ ] **Step 3: 验收 3——包内 5 文件、保留两份无 diff、已删三名在 `src/` 无命中**
+- [x] **Step 3: 验收 3——包内 5 文件、保留两份无 diff、已删三名在 `src/` 无命中**
 
 Run:
 ```bash
@@ -248,7 +248,7 @@ if command -v rg >/dev/null 2>&1; then ! rg -n 'anthropic-best-practices|bulletp
 ```
 Expected: 恰列 5 文件，整段退出 0。
 
-- [ ] **Step 4: 验收 4——全包四条词面断言**
+- [x] **Step 4: 验收 4——全包四条词面断言**
 
 Run:
 ```bash
@@ -260,7 +260,7 @@ fi
 ```
 Expected: 退出 0；唯一命中为 `src/skills/writing-skills/SKILL.md:13`。
 
-- [ ] **Step 5: 验收 5——`roles.json` 两句与 `README.md` 职责行逐字相等**
+- [x] **Step 5: 验收 5——`roles.json` 两句与 `README.md` 职责行逐字相等**
 
 Run:
 ```bash
@@ -274,7 +274,7 @@ assert sw["description"] == d and sw["positioning"] == p and f"| 技能编写师
 ```
 Expected: 退出 0，`PASS 5`。
 
-- [ ] **Step 6: 验收 6——改动面恰为约束所列且无手改 `seats/**`**
+- [x] **Step 6: 验收 6——改动面恰为约束所列且无手改 `seats/**`**
 
   Run: `git status --short && git diff --stat && git diff main...HEAD --stat && python3 scripts/build.py --check`
   Expected: 除 `docs/mortise/2027-01-02_writing-skills重写为思路与契约/` 外，变动文件恰为 Global Constraints「改动面」所列（含 `seats/orca/skill-writer/**` 与 `seats/orca/coordinator/.agents/skills/orchestrating-plans/references/role-roster.md`）；`build.py --check` 退出 0。
