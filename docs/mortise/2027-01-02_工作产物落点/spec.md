@@ -23,7 +23,7 @@
    - `src/skills/excalidraw-canvas/SKILL.md`：平台无关的共同画图协作契约与 Excalidraw 0.18 格式铁律，落点直接引用章程规则不重写；
    - `src/skills/excalidraw-canvas/scripts/lib.py`：以需求夹原副本为基线整理去重、无全局状态的零依赖 Python 标准库原语模块；
    - `src/scenarios/orca/skills/excalidraw-canvas/references/editor.md`：Orca 专属的 `stablyai.orca-excalidraw` 打开/自检截图命令、仓库外目录自动登记项目警告、禁止对临时夹文件运行 `orca plugin open` 及其真实理由、保存不唤醒约定。
-5. **配岗与边界口径自洽**：`src/roles.json` 为统筹官 `coordinator`、需求梳理师 `analyst`、架构师 `architect`、UX 设计师 `ux-designer` 4 岗加入 `excalidraw-canvas`，并原地改写 `analyst`、`architect`、`ux-designer` 边界句，使角色边界与需求夹 `assets/` 讨论画布及 `tmp/` 临时物无字面矛盾且不叠补丁句。
+5. **配岗与边界口径自洽**：`src/roles.json` 为统筹官 `coordinator`、需求梳理师 `analyst`、架构师 `architect`、UX 设计师 `ux-designer` 4 岗加入 `excalidraw-canvas`，原地改写 `analyst`、`architect`、`ux-designer` 边界句，并放宽 `analyst` 过严的排他与探路限制（允许按需交付梳理材料，以及经人类伙伴同意后亲自写落需求夹 `tmp/` 的抛弃式探路代码），同步改写 `analyst` 两份随附技能与对应测试锚点；`coordinator` 探路禁令不动。
 6. **构建与测试全绿**：更新测试矩阵、场景叠加校验、需求建档临时夹忽略/改名测试与新技能测试，重建 `seats/`，确保 `scripts/build.py --check`（默认 `orca` 及临时夹具 `standalone` 均无漂移/污染）与 `bash tests/run-all.sh` 全绿。
 
 ### 非目标
@@ -145,11 +145,27 @@
 ### 6. 配岗与边界一致性（`src/roles.json`）
 
 - 为 `coordinator`、`analyst`、`architect`、`ux-designer` 4 岗的 `skills` 追加 `"excalidraw-canvas"`（不改 `description`，以免牵动 `README.md` 速查表）。
-- 原地改写 4 处边界句（改写而非叠补丁，零红线词，确保 4 岗在需求夹 `assets/` 写讨论画布、在需求夹 `tmp/` 写临时物时与各自章程边界无字面矛盾；其余 5 岗不变，`reviewer`/`auditor` 仍 100% 纯只读）：
-  - `analyst` 第 1 条：将「严禁编写或修改任何代码：业务、测试、探路（Spike）、脚本与原型一律不写；……」改写为「严禁编写或修改任何产品与探路代码（业务、测试、Spike、工程脚本与原型一律不写）；……」；
-  - `analyst` 第 2 条：将「spec.md 是你唯一的成文交付物：……」改写为「spec.md 是你唯一的规格交付物（讨论画布与临时物按章程落需求夹 assets/ 与 tmp/）；不新建流程或文档类型，……」；
+- 原地改写 `analyst.positioning`（`:29`）末句及 4 处边界句（改写而非叠补丁，零红线词；`coordinator` 的探路禁令与其余 5 岗不变，`reviewer`/`auditor` 仍 100% 纯只读；现有测试无针对 `analyst` `positioning`/边界句的断言锚点）：
+  - `analyst.positioning`（逐字）：`只做一件事：把用户的需求梳理清楚——面客澄清对话，起草并修订 spec.md 至用户点头定稿；跨条目体检矛盾、歧义与隐含假设。软件内外皆然，不绑定软件研发线：软件需求把定稿前的规格交可用的审查角色盲审并按三堆分流修订；非软件需求同卡同稿，至定稿即止。你不建档记账、不执行任何 Git 操作、不交付业务代码与单元测试（经同意可写抛弃式探路代码，用完即弃）。`
+  - `analyst` 第 1 条（逐字）：`不交付业务代码与单元测试（归各自岗位）；抛弃式探路（Spike）代码须经人类伙伴同意、跳过计划/实现/审查流程，按章程落需求夹 tmp/，用完即弃、不算交付物（需交执行角色时写探路简报素材）`；
+  - `analyst` 第 2 条（逐字）：`spec.md 是你唯一的规格交付物，梳理所用的讨论画布、分析脚本、原型与临时物等可按需交付（落点按章程）；plan.md、ux-spec.md、DESIGN.md 等归各自岗位`；
   - `architect` 第 2 条：将「仅允许创建或修改目标实施计划文档（.md）」改写为「仅允许创建或修改目标实施计划文档（.md），以及按章程落需求夹 assets/ 的讨论画布与 tmp/ 的临时物」；
   - `ux-designer` 第 2 条：设计模式允许列表顺畅并入「以及按章程落需求夹 assets/ 的讨论画布与 tmp/ 的临时物」，评审模式仍保持 100% 纯只读。
+
+#### 随附技能探路口径同步（`analyst`）
+
+两份技能属 `analyst` 包，改后仍须零命中 R6（不得含 `统筹官`、`docs/mortise/`、`requirement-track` 等）与 `_shared.py` 净化词表（含整词禁词）；保留「探路简报素材交调用流程派发」为可选路径（需执行环境或交执行角色跑时用）：
+
+- `src/skills/clarifying-requirements/SKILL.md`（以下各行逐字替换）：
+  - `:75`：`**做侦察。** 一旦有了一点底子、再深入看看会有帮助，就去看：更深入他们的代码库或项目、他们自己的文件和数据、或互联网。说明你查了什么、找到了什么。侦察是读与跑分析，不改仓库正式代码——需写抛弃式代码验证时见「用 Spike 摸清情况」。`
+  - `:87`：``**用 Spike 摸清情况。** 代理式工作是瀑布式的，只是非常、非常快。一次快速的抛弃式构建，往往是弄清他们要什么、或某样东西行不行得通的最便宜方式。有帮助时就主动提出。当他们只想做个 spike 时，让开路。spike 不配测试或只配最少的测试，不追求无懈可击，跳过计划、实现和审查流程。**经人类伙伴同意后，可亲自写抛弃式探路代码**（按章程落需求夹 `tmp/`，用完即弃，不算交付物）；需交执行角色跑时（如缺执行环境），把目标与问题写成探路简报素材放进定稿回执，由调用流程派发 developer（开发工程师）或 debugger（排障师）。把 Spike 教给你的东西带回对话。``
+  - `:160`：``两个例外。如果他们已选择跳过提问，本 skill 即告完成，这道闸门随之失效。他们同意的 spike 可以走：可亲自写在需求夹 `tmp/`（用完即弃，不算交付物），或写成探路素材交调用流程派发执行角色；它保持「一次性」标记，保留其产物是一个新请求，须重新过这道闸门。``
+  - `:162`：`设计文档获批即定稿：按「定稿回执」向调用流程回执四件事；后续计划、按需探路派发与实现环节由调用流程接续，本技能不做任何正式实现动作，也不执行任何 Git 操作。`
+  - `:172`：`4. **探路简报素材**（需派发执行角色时）：探路目标与要回答的问题，交调用流程派发执行角色，结论转回下一轮修订；已亲自完成的探路只带结论。`
+  - `:186`：``| 「先不问他们，我顺手写个 spike 试一下」 | 探路须先获人类伙伴同意，代码落需求夹 `tmp/`，用完即弃、不算交付物。 |``
+- `src/skills/analyzing-requirements/SKILL.md`（以下各行逐字替换）：
+  - `:47`：``从「交付物面世后最刁钻的使用者问题」反推：这份 spec 默认了什么？挑最危险的 1-3 个假设，提议**一次有既定通过与失败判据的小验证**——验证什么、怎么算通过、怎么算失败，各写一句。这就是探路（Spike）：经人类伙伴同意后，可亲自写抛弃式探路代码（按章程落需求夹 `tmp/`，用完即弃，不算交付物）；需交执行角色跑时，把目标与问题写成探路简报素材放进定稿回执，交调用流程派发 developer（开发工程师）或 debugger（排障师），结论转回下一轮修订。``
+  - `:80`：``| 「这个假设我顺手写代码验证一下」 | 探路须先获同意、落需求夹 `tmp/`，用完即弃、不算交付物；需派发时写探路简报素材。 |``
 
 ### 7. 测试连带与新增校验
 
@@ -160,6 +176,9 @@
 - `tests/test_ledgers_and_board.py`：
   - 校验 `requirement-track init` 同步建出 `docs/mortise/<夹名>/tmp/` 与 `docs/mortise/<夹名>/tmp/.gitignore`（内容字节等于 `*\n!/.gitignore\n`）；
   - 在临时 Git 仓库实测：往 `tmp/` 写入普通文件与嵌套子目录文件后分别验证 `git add docs/mortise/<夹名>` 与 `git add -A`（镜像 `review-package --uncommitted` 行为），均仅暂存 `README.md` 与 `tmp/.gitignore`，临时文件与子目录全部被忽略；提交后 `git status --porcelain` 为空；带着 `tmp/` 里的被忽略文件执行 `requirement-track <id> 改名:<新名>`（`git mv` 路径）照常成功且 `tmp/.gitignore` 随夹迁移。
+- `tests/test_planning_and_coord_skills.py`：
+  - `:122-131`（原 `test_clarifying_requirements_enforces_no_code_spike_non_git_tolerance_and_no_visual_server`）：改名以反映新契约（如 `test_clarifying_requirements_allows_throwaway_spike_non_git_tolerance_and_no_visual_server`），保留 `"Spike"`、`"developer"`（可选派发路）等既有断言，将 `assertIn("绝不亲自写", text)` 替换为新契约断言（`"抛弃式探路代码"`、`"tmp/"`、`"不算交付物"` 及 `assertNotIn("绝不亲自写", text)`）；
+  - `:148-163`（`test_analyzing_requirements_cross_item_health_check`）：保留 `"Spike"`、`"developer"`、`"通过"`、`"失败"` 等断言，补 `assertIn("抛弃式探路代码", text)` 与 `assertNotIn("绝不亲自写", text)`。
 - `tests/test_build.py`（或独立单测）：
   - 校验 `orca` 目标下恰有 4 岗含 `excalidraw-canvas/references/editor.md`，`standalone` 目标不含 `references/editor.md` 且全树零 `\borca\b`；
   - 校验 `excalidraw-canvas/SKILL.md` 满足 frontmatter 契约、`_shared.py` 净化红线与零拓扑约束；
@@ -167,7 +186,7 @@
 
 ## 约束
 
-- **改动面**：`src/harness/using-mortise.md.tmpl`、`src/roles.json`、`src/skills/tracking-requirements/scripts/requirement-track`、`src/skills/tracking-requirements/SKILL.md`、`src/skills/designing-ux/SKILL.md`、`src/skills/tracking-issues/SKILL.md`、新建 `src/skills/excalidraw-canvas/{SKILL.md,scripts/lib.py}`、新建 `src/scenarios/orca/skills/excalidraw-canvas/references/editor.md`、对应测试文件、`seats/**`（由构建器生成，禁止手改）。此外零改动。
+- **改动面**：`src/harness/using-mortise.md.tmpl`、`src/roles.json`、`src/skills/tracking-requirements/scripts/requirement-track`、`src/skills/tracking-requirements/SKILL.md`、`src/skills/designing-ux/SKILL.md`、`src/skills/tracking-issues/SKILL.md`、`src/skills/clarifying-requirements/SKILL.md`、`src/skills/analyzing-requirements/SKILL.md`、新建 `src/skills/excalidraw-canvas/{SKILL.md,scripts/lib.py}`、新建 `src/scenarios/orca/skills/excalidraw-canvas/references/editor.md`、对应测试文件（含 `tests/test_planning_and_coord_skills.py`）、`seats/**`（由构建器生成，禁止手改）。此外零改动。
 - **零第三方依赖**：`scripts/lib.py` 仅使用 Python 3 标准库；`requirement-track` 仅使用 bash 与既有标准工具。
 - **所有红线零命中**：R1–R6、R4b、`_shared.py` 净化词表、平台词守卫、`LEGACY_WORDS`、占位路径（`src/` 不使用 `<…目录>` 形态占位符）与脚本解释器前缀守卫。
 - **规则精简与唯一出处**：`using-mortise.md.tmpl` 新增落点节控制在 3–4 行；忽略规则细则（`!/.gitignore`）在技能文档中不重复重写；文案不加补丁句、不写领域枚举。
@@ -187,6 +206,7 @@
 5. `seats/orca/{coordinator,analyst,architect,ux-designer}/.agents/skills/excalidraw-canvas/` 均包含 `SKILL.md`、`scripts/lib.py`、`references/editor.md`；其余 5 岗不含 `excalidraw-canvas/`。
 6. `python3` 导入 `src/skills/excalidraw-canvas/scripts/lib.py` 构造含矩形、文本、双向绑定箭头的场景并 `json.dumps`，结果通过 Excalidraw v2 骨架与字段单测（`rect` 为 `rectangle` 且圆角 `{"type": 3}`、`arrow` 圆角 `{"type": 2}` 且 `len(points) < 2` 抛 `ValueError`、`arrow`＋`bind` 协同双向绑定且 `bind` 幂等、`text` 的 `containerId is None`、`scene` 仅写 `appState` 不改入参 `elements`）。
 7. `git diff --stat` 文件清单落在「约束」改动面内，无 `seats/` 手改漂移。
+8. `src/roles.json` 的 `analyst`、`src/skills/clarifying-requirements/SKILL.md`、`src/skills/analyzing-requirements/SKILL.md` 均含「抛弃式探路代码」且不含「绝不亲自写」；`src/roles.json` 中 `coordinator` 的探路禁令未改动；`python3 -m unittest tests.test_planning_and_coord_skills -v` 退出 0。
 
 ## 定稿核对单
 
@@ -194,9 +214,10 @@
   - 新建需求（统筹官）：`requirement-track init <夹名>` 自动建 `README.md`、`assets/`、`tmp/` 与 `tmp/.gitignore`（`*\n!/.gitignore\n`）→ `git add <需求夹>` 只提交卡片、文档、`assets/` 与 `tmp/.gitignore`，绝不带进 `tmp/` 临时物；`review-package --uncommitted` 同样忽略 `tmp/`；带临时物执行 `改名`（`git mv`）照常通过。
   - 挂需求的画布（4 岗）：读章程落点 → 写前确保 `<需求夹>/tmp/` 与 `tmp/.gitignore` 存在 → 用 `lib.py` 写临时脚本至 `<需求夹>/tmp/` → 生成 `<需求夹>/assets/<主题>.excalidraw`（目录不存在先建；已有同名文件视为续改）→ Orca 场景按 `references/editor.md` 对 `assets/` 下的画布执行 `orca plugin open`（在已登记仓库内不新添项目）与 `orca plugin shot` 输出到 `<需求夹>/tmp/` 自检（绝不对 `tmp/` 文件运行 `orca plugin open`）→ 提醒对方保存后告知 → 读回文件识别改动；读回损坏 JSON 时停止并报路径与错误，不覆写。
   - 临时草稿/中间物（需写临时物的岗位）：自检截图、临时预览页、临时脚本、`issue-track` payload 统一写 `<需求夹>/tmp/`（写前确保 `tmp/.gitignore` 含 `*` 与 `!/.gitignore`；不可写或被非目录占用时报错停下，不散落到需求夹外或仓库其他位置）；`reviewer`/`auditor` 保持 100% 纯只读不写任何文件。
+  - `analyst` 探路（Spike）：未获人类伙伴同意不写；获同意后可亲自写抛弃式探路代码（按章程落需求夹 `tmp/`，跳过计划/实现/审查流程，用完即弃、不算交付物，不改仓库正式代码），或在缺执行环境等情况写探路简报素材交调用流程派发；结论带回对话；若要保留产物须作为新请求重新过闸门；仍不交付业务代码与单元测试。
   - 独立（standalone）场景：构建产物不含 `references/editor.md` 与 `orca` 字样；`excalidraw-canvas/SKILL.md` 注明无场景编辑器文件时直接交付 `.excalidraw` 路径。
   - 不挂需求的解释性画布与无需求夹上下文的临时物：非目标明示留白，规则不作规定。
-- **对照**：目标 1–6 ↔ 详细设计 1–7 ↔ 验收 1–7 一一对应；非目标（跨需求固定目录、`~/桌面/canvas/`、不挂需求画布、无需求夹临时物、`/tmp` 兜底、构建/安装/更新脚本、README、看板、`bot-charters.json`、`.mortise/workspace/`、`gen.py`、HTML 预览服务、其余 5 岗）均未混入正文；反目标 1–7 均有对应约束或验收核验。
+- **对照**：目标 1–6 ↔ 详细设计 1–7 ↔ 验收 1–8 一一对应；非目标（跨需求固定目录、`~/桌面/canvas/`、不挂需求画布、无需求夹临时物、`/tmp` 兜底、构建/安装/更新脚本、README、看板、`bot-charters.json`、`.mortise/workspace/`、`gen.py`、HTML 预览服务、其余 5 岗、`coordinator` 探路禁令）均未混入正文；反目标 1–7 均有对应约束或验收核验。
 - **边界**：
   - 落点规则长度：3–4 行；忽略规则正文出处 = 1（`using-mortise.md.tmpl`），脚本实现 = 1（`requirement-track`）；
   - `tmp/.gitignore`：位于 `<需求夹>/tmp/.gitignore`，精确内容为 `*\n!/.gitignore\n`（两行加末尾换行）；写入前不存在则创建；目标路径不可写或 `tmp` 被普通文件占用时报错停下，不退回写需求夹根或仓库其他位置；
