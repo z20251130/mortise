@@ -119,10 +119,11 @@ class LedgersAndBoardTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout
 
-    def run_track(self, *args, cwd=None):
+    def run_track(self, *args, cwd=None, env=None):
         return subprocess.run(
             ["bash", str(REQ_TRACK), *args],
             cwd=cwd or self.repo,
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -487,6 +488,101 @@ class LedgersAndBoardTests(unittest.TestCase):
         out = self.run_track("-C", str(stray), "init", "2026-12-27_野需求")
         self.assertEqual(out.returncode, 1, out.stderr)
         self.assert_cjk_stderr(out)
+
+    def test_requirement_track_init_creates_self_ignoring_tmp_and_rename_preserves_it(self):
+        self.git("config", "core.quotepath", "false")
+        out = self.run_track("init", "2027-01-02_临时夹验证")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        folder, rid = out.stdout.strip().split("\t")
+        req_dir = self.repo / "docs/mortise" / folder
+        tmp_dir = req_dir / "tmp"
+        gi = tmp_dir / ".gitignore"
+        self.assertTrue(tmp_dir.is_dir())
+        self.assertEqual(gi.read_bytes(), b"*\n!/.gitignore\n")
+
+        # 写普通文件、隐藏文件与多层嵌套子目录临时物
+        (tmp_dir / "note.txt").write_text("scratch\n", encoding="utf-8")
+        (tmp_dir / ".hidden").write_text("h\n", encoding="utf-8")
+        nested = tmp_dir / "sub/deep"
+        nested.mkdir(parents=True)
+        (nested / "shot.png").write_bytes(b"\x89PNG")
+
+        expected = sorted([
+            f"docs/mortise/{folder}/README.md",
+            f"docs/mortise/{folder}/tmp/.gitignore",
+        ])
+        self.git("add", f"docs/mortise/{folder}")
+        self.assertEqual(
+            sorted(self.git("diff", "--cached", "--name-only").splitlines()),
+            expected,
+        )
+        self.git("reset")
+        self.git("add", "-A")
+        self.assertEqual(
+            sorted(self.git("diff", "--cached", "--name-only").splitlines()),
+            expected,
+        )
+        self.git("commit", "-m", "init with self-ignoring tmp")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+        # 带着被忽略临时物执行 git mv 改名：临时夹忽略文件随夹迁移，临时物仍不被跟踪
+        out = self.run_track(rid, "改名:更名临时夹")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        new_folder = "2027-01-02_更名临时夹"
+        new_dir = self.repo / "docs/mortise" / new_folder
+        self.assertEqual((new_dir / "tmp/.gitignore").read_bytes(), b"*\n!/.gitignore\n")
+        self.assertTrue((new_dir / "tmp/sub/deep/shot.png").is_file())
+        self.git("add", "-A")
+        tracked = sorted(self.git("ls-files").splitlines())
+        self.assertEqual(
+            tracked,
+            sorted([
+                f"docs/mortise/{new_folder}/README.md",
+                f"docs/mortise/{new_folder}/tmp/.gitignore",
+            ]),
+        )
+
+        if os.geteuid() != 0:
+            mortise = self.repo / "docs/mortise"
+            mortise.chmod(0o555)
+            try:
+                out = self.run_track("init", "2027-01-02_不可写验证")
+                self.assertNotEqual(out.returncode, 0)
+                self.assert_cjk_stderr(out)
+            finally:
+                mortise.chmod(0o755)
+
+            # docs/mortise 可建、但 tmp/.gitignore 写入失败：PATH 上的 mkdir
+            # 垫片新建 tmp/ 后立刻 chmod 0555，使随后的重定向失败并走 || die。
+            real_mkdir = shutil.which("mkdir")
+            self.assertIsNotNone(real_mkdir)
+            shim_dir = self.repo.parent / "mkdir-shim"
+            shim_dir.mkdir()
+            shim = shim_dir / "mkdir"
+            shim.write_text(
+                "#!/bin/sh\n"
+                f'"{real_mkdir}" "$@" || exit $?\n'
+                'for last in "$@"; do :; done\n'
+                'case "$last" in */tmp) chmod 0555 "$last" ;; esac\n',
+                encoding="utf-8",
+            )
+            shim.chmod(0o755)
+            folder = "2027-01-02_忽略文件不可写验证"
+            env = {
+                **os.environ,
+                "PATH": str(shim_dir) + os.pathsep + os.environ.get("PATH", ""),
+            }
+            tmp_dir = mortise / folder / "tmp"
+            try:
+                out = self.run_track("init", folder, env=env)
+                self.assertEqual(out.returncode, 1, out.stderr)
+                self.assertIn("无法写入临时夹忽略文件", out.stderr)
+                self.assertTrue(tmp_dir.is_dir())
+                self.assertFalse((tmp_dir / ".gitignore").exists())
+                self.assertFalse(self.card(folder).exists())
+            finally:
+                if tmp_dir.is_dir():
+                    tmp_dir.chmod(0o755)
 
     # ---------- issue-track ----------
 

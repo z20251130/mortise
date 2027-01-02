@@ -4,7 +4,7 @@
 #
 # 用法:
 #   requirement-track [-C DIR] init <YYYY-MM-DD_需求名>
-#       在仓库根建档：建 docs/mortise/<夹名>/（README.md 卡片 + assets/），
+#       在仓库根建档：建 docs/mortise/<夹名>/（README.md 卡片 + assets/ + tmp/ 及自忽略 .gitignore），
 #       ID 取建档时刻真实时钟（YYYYMMDDHHMMSS），stdout 打印 folder<TAB>id。
 #       必须在仓库根运行；夹已存在则失败。
 #   requirement-track [-C DIR] <需求夹路径|14位ID> <事件>
@@ -219,8 +219,10 @@ cmd_init() {
     mkdir -p "$repo/docs/mortise" || die "无法创建 docs/mortise/"
     id=$(date '+%Y%m%d%H%M%S')
     ts=$(date '+%Y-%m-%d %H:%M:%S')
-    mkdir "$repo/docs/mortise/$name" "$repo/docs/mortise/$name/assets" ||
+    mkdir "$repo/docs/mortise/$name" "$repo/docs/mortise/$name/assets" "$repo/docs/mortise/$name/tmp" ||
         die "无法创建需求夹: docs/mortise/$name"
+    printf '*\n!/.gitignore\n' >"$repo/docs/mortise/$name/tmp/.gitignore" ||
+        die "无法写入临时夹忽略文件: docs/mortise/$name/tmp/.gitignore"
     card=$repo/docs/mortise/$name/README.md
     {
         printf '# %s\n\n' "$name"

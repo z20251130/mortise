@@ -53,6 +53,7 @@ EXPECTED_SKILLS = {
             "orchestrating-plans",
             "finishing-a-development-branch",
             "viewing-ledger-board",
+            "excalidraw-canvas",
         }
     ),
     "analyst": frozenset(
@@ -61,10 +62,17 @@ EXPECTED_SKILLS = {
             "verification-before-completion",
             "clarifying-requirements",
             "analyzing-requirements",
+            "excalidraw-canvas",
         }
     ),
     "architect": frozenset(
-        {"using-mortise", "verification-before-completion", "reviewing-specs", "writing-plans"}
+        {
+            "using-mortise",
+            "verification-before-completion",
+            "reviewing-specs",
+            "writing-plans",
+            "excalidraw-canvas",
+        }
     ),
     "developer": frozenset(
         {
@@ -99,7 +107,13 @@ EXPECTED_SKILLS = {
         }
     ),
     "ux-designer": frozenset(
-        {"using-mortise", "verification-before-completion", "designing-ux", "reviewing-ux"}
+        {
+            "using-mortise",
+            "verification-before-completion",
+            "designing-ux",
+            "reviewing-ux",
+            "excalidraw-canvas",
+        }
     ),
 }
 
@@ -374,6 +388,7 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
         src_skills = MORTISE_ROOT / "src/skills"
         rendered = build.render_expected_tree(MORTISE_ROOT)
         roster_key = "seats/orca/coordinator/.agents/skills/orchestrating-plans/references/role-roster.md"
+        scene_skills = MORTISE_ROOT / "src/scenarios/orca/skills"
         for rid in ROLE_IDS:
             seat_skills = MORTISE_ROOT / "seats/orca" / rid / ".agents/skills"
             for skill in sorted(seat_skills.iterdir()):
@@ -382,17 +397,15 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
                 expected = files_under(src_skills / skill.name)
                 if rid == "coordinator" and skill.name == "orchestrating-plans":
                     expected["references/role-roster.md"] = rendered[roster_key]
-                    # 场景叠加：orca 场景地盘的文件按相对路径并入期望树（与构建器
-                    # 的叠加规则一致）。
-                    scene_dir = (
-                        MORTISE_ROOT / "src/scenarios/orca/skills/orchestrating-plans"
-                    )
-                    if scene_dir.is_dir():
-                        for p in sorted(scene_dir.rglob("*")):
-                            if p.is_file() and "__pycache__" not in p.parts:
-                                expected[p.relative_to(scene_dir).as_posix()] = (
-                                    p.read_bytes()
-                                )
+                # 场景叠加：任意岗位、任意技能，只要 orca 场景地盘存在同名技能
+                # 目录，即按相对路径并入期望树（与构建器的叠加规则一致）。
+                scene_dir = scene_skills / skill.name
+                if scene_dir.is_dir():
+                    for p in sorted(scene_dir.rglob("*")):
+                        if p.is_file() and "__pycache__" not in p.parts:
+                            expected[p.relative_to(scene_dir).as_posix()] = (
+                                p.read_bytes()
+                            )
                 self.assertEqual(files_under(skill), expected, f"{rid}/{skill.name}")
         for script in sorted(src_skills.glob("*/scripts/*")):
             if not script.is_file():
@@ -545,6 +558,18 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             self.assertNotIn("{{", charter, rid)
             for legacy in ("危险信号", "借外部先问", "认签名", "回统筹官一律用", "九岗", "静默"):
                 self.assertNotIn(legacy, charter, rid)
+
+    def test_all_nine_charters_carry_unified_output_placement_rule(self):
+        """九份渲染章程均携带统一工作产物落点规则，且无旧落点残留。"""
+        required = ("assets/", "tmp/", "tmp/.gitignore", "含 `*` 与 `!/.gitignore`", "非目录占用")
+        for rid in ROLE_IDS:
+            charter = (
+                MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
+            ).read_text(encoding="utf-8")
+            for phrase in required:
+                self.assertIn(phrase, charter, f"{rid}: 缺 {phrase!r}")
+            self.assertNotIn("/tmp/mortise", charter, rid)
+            self.assertNotIn("桌面/canvas", charter, rid)
 
     def test_charter_skill_in_each_seat_leads_with_conclusion_by_default(self):
         """每个岗位章程都要求回复默认一行、结论先行（需求 20270101023434）。"""
