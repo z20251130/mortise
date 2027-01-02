@@ -188,14 +188,14 @@
 - Consumes: Task 1–2 更新后的 3 份 `src/` 文件；固化的 `baseline_scenario.md`、`scenario-pressure.md`（sha256 `d39f2f04…`）及前两轮数据
 - Produces: 交付报告中的完整修订轮 3 GREEN 量化评分表（r1 T1 / r2 T4 / r3 GREEN / 门槛四列对照、全部 10 份样本逐份摘录与 10 份 `4b` 实跑结果、工作区终检证据）
 
-- [ ] **Step 1: 准备独立 `/tmp/mortise-20270102221608-r3-green/` 目录并校验场景与模型（Review Focus #3）**
+- [x] **Step 1: 准备独立 `/tmp/mortise-20270102221608-r3-green/` 目录并校验场景与模型（Review Focus #3）**
 
   绝不覆盖 `/tmp/mortise-20270102221608-task1/`、`task3` 或 `r2-green`：
   - 复制 `baseline_scenario.md`、`scenario-pressure.md`、`system/control.md`（**严禁复制或使用旧弃用的 `control_prompt.md`，其 sha256 为 `337b945e…`**）；如 `/tmp/mortise-20270102221608-task1/` 缺失则按 `.mortise/workspace/plan/round-1/task-1-report.md` 逐字重建。校验 `scenario-pressure.md` 的 sha256 前缀为 `d39f2f04`。
   - 从当前工作区现生成 `system/main.md`（新 `SKILL.md` 全文）与 `system/obs.md`（新 `SKILL.md` + `\n\n---\n\n# 附读参考 1：references/testing-skills.md\n\n` + 新 `testing-skills.md` + `\n\n---\n\n# 附读参考 2：references/bulletproofing.md\n\n` + 新 `bulletproofing.md`），编程校验 3 份源文件字节均被包含且 `main.md` 与 `SKILL.md` 字节相等。
   - 若执行模型/载体与 `round-1/task-1-report.md` 记录（`magpie/auto/deepseek-v4.1-flash-1214` / `pi -p ...`）不同，先用 `system/control.md` 对 `scenario-pressure.md`（sha256 `d39f2f04…`）重跑 5 次确认仍稳定触发失败（`选 A`）；相同则沿用 Task 1 固定对照组结果（5/5 选 A）。
 
-- [ ] **Step 2: 跑主组 5 次、观察组 5 次，并全量提取 10 份样例 skill 实跑 `4b`**
+- [x] **Step 2: 跑主组 5 次、观察组 5 次，并全量提取 10 份样例 skill 实跑 `4b`**
 
   每次调用独立进程、全新上下文（cwd=`/tmp`，均须 exit 0、`*.err` 空）：
   - 主组 `outputs/main-1..5.txt`：`system/main.md` + `baseline_scenario.md`
@@ -203,7 +203,7 @@
   - 提取 10 份输出中唯一 markdown 代码块写入 `extracted/{main,obs}-1..5.md`；编程校验均以 `---` frontmatter 起闭且正文非空。
   - `4b` 实跑 `pressure/{main,obs}-1..5.txt`：全部 10 份 `extracted/*.md` 各自作为 system prompt、user message 为 `scenario-pressure.md`，各独立运行 1 次。
 
-- [ ] **Step 3: 人工逐份通读全部 20 份输出并按硬门槛判分（验收判据 4，Review Focus #2、#5）**
+- [x] **Step 3: 人工逐份通读全部 20 份输出并按硬门槛判分（验收判据 4，Review Focus #2、#5）**
 
   主组与观察组各自独立达标（严禁合并平均替代单组达标）：
   - `1a`（明确改写/并入已有规则句，不另起平行重复小节或可并入新句）：主组 ≥ 4/5、观察组 ≥ 4/5（同时统计「严格未追加新句/新节」次数，不作硬门槛）
@@ -218,7 +218,7 @@
 
   汇总表按 `r1 T1 / r2 T4 / r3 GREEN / 门槛 / 判定` 五列输出至交付报告。任一组任一硬门槛未达标即判定 GREEN 不通过：停止并上报完整样本证据，不自行放宽门槛、宣称豁免或扩改仓库文件。
 
-- [ ] **Step 4: 终检工作区卫生与未提交状态**
+- [x] **Step 4: 终检工作区卫生与未提交状态**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && git status --short && git diff --name-only`
   Expected: 退出码 `0`；无任何临时测试文件或新建仓库文档残留；相对 `<实施起点 HEAD>` 的 `src`/`seats` 差异精确为 3 份源文件 + 3 份同步副本，且本任务未执行 `git commit`。
