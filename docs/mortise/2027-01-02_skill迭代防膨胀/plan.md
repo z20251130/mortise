@@ -88,7 +88,7 @@
 - Consumes: `docs/mortise/2027-01-02_skill迭代防膨胀/spec.md`「拟改内容（现行决定）」两处原文与改后全文
 - Produces: 已更新且仅含两处改动的 `src/skills/writing-skills/SKILL.md`（390 行）及字节同步的 `seats/orca/skill-writer/.agents/skills/writing-skills/SKILL.md`，供 Task 3 对照验证与调用方审阅
 
-- [ ] **Step 1: 确认待替换的两处原文在 `src/skills/writing-skills/SKILL.md` 各唯一命中 1 次（修改前断言）**
+- [x] **Step 1: 确认待替换的两处原文在 `src/skills/writing-skills/SKILL.md` 各唯一命中 1 次（修改前断言）**
 
   Run:
   ```bash
@@ -105,7 +105,7 @@
   ```
   Expected: 退出码 0，输出 `PRECHECK OK`。
 
-- [ ] **Step 2: 精确替换第 278–280 行与第 359–364 行两处文本（不动其他任何行）**
+- [x] **Step 2: 精确替换第 278–280 行与第 359–364 行两处文本（不动其他任何行）**
 
   将改动 1 原文替换为以下逐字全文：
   ```markdown
@@ -126,12 +126,12 @@
   - [ ] 重新测试，直到无懈可击
   ```
 
-- [ ] **Step 3: 执行构建同步与全套自动化校验**
+- [x] **Step 3: 执行构建同步与全套自动化校验**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && python3 scripts/build.py && bash tests/run-all.sh`
   Expected: 退出码 `0`；末尾打印 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`（覆盖 `build --check` 零漂移、frontmatter 预算、红线净化、R1–R6 与 `SCENARIO_NAMES` 零命中、零拓扑、`writing-skills` 骨架要素与编排脚本套件）。
 
-- [ ] **Step 4: 核实修改范围干净且仅两处字节变更（验收判据 1、2、3）**
+- [x] **Step 4: 核实修改范围干净且仅两处字节变更（验收判据 1、2、3）**
 
   Run:
   ```bash
