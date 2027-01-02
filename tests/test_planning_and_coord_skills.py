@@ -124,13 +124,16 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         # 非 Git 目录（或交接单未指夹）直接落本地 spec.md 不报错
         self.assertIn("并非 Git 仓库", text)
         self.assertIn("spec.md", text)
-        # 探路（Spike）：经同意可亲自写抛弃式探路代码落 tmp/；可选写简报素材派发 developer/debugger
+        # 探路（Spike）：可自行写抛弃式探路代码落 tmp/；可选写简报素材派发 developer/debugger
         self.assertIn("Spike", text)
         self.assertIn("developer", text)
         self.assertIn("抛弃式探路代码", text)
         self.assertIn("tmp/", text)
         self.assertIn("不算交付物", text)
         self.assertNotIn("绝不亲自写", text)
+        self.assertNotIn("经人类伙伴同意后", text)
+        self.assertNotIn("点头同意的一次 spike", text)
+        self.assertNotIn("他们同意的 spike", text)
         # 可构建性检查交 architect（或按其核对表自检）
         self.assertIn("reviewing-specs", text)
         self.assertIn("architect", text)
@@ -153,13 +156,15 @@ class PlanningAndCoordSkillTests(unittest.TestCase):
         for token in ("五类体检", "逻辑矛盾", "歧义词", "互相冲突的约束", "未言明假设", "缺失边缘场景"):
             self.assertIn(token, text, f"analyzing-requirements 缺五类发现: {token}")
         self.assertIn("逐条隔离审", text)
-        # 假设压力测试 → 经同意可亲自写抛弃式探路代码落 tmp/；需派发时写简报素材
+        # 假设压力测试 → 可自行写抛弃式探路代码落 tmp/；需派发时写简报素材
         self.assertIn("Spike", text)
         self.assertIn("developer", text)
         self.assertIn("通过", text)
         self.assertIn("失败", text)
         self.assertIn("抛弃式探路代码", text)
         self.assertNotIn("绝不亲自写", text)
+        self.assertNotIn("经人类伙伴同意后", text)
+        self.assertNotIn("须先获", text)
         # 问题四件套、比例原则、复检与原地改写
         for token in ("澄清问题", "设计判断", "明示留白", "复检", "跳过", "原地改写"):
             self.assertIn(token, text, f"analyzing-requirements 缺契约要素: {token}")
