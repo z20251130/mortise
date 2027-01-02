@@ -49,19 +49,19 @@
 **Interfaces:**
 - Produces: `src/skills/writing-skills/` 恰 5 文件；`SKILL.md` 44 行与 spec 逐字相等；全包通过全部内容守卫与词面红线——Task 2 测试锚与 `build.py` 重建消费。
 
-- [ ] **Step 1: 逐字替换 `SKILL.md` 并删三份旧参考**
+- [x] **Step 1: 逐字替换 `SKILL.md` 并删三份旧参考**
 
   将 `src/skills/writing-skills/SKILL.md` 替换为 `spec.md:46-89`（44 行，末尾单换行；核实三处换词落位）。删除 `anthropic-best-practices.md`、`bulletproofing.md`、`persuasion-principles.md`；`flowcharts.md` 与 `graphviz-conventions.dot` 不动。
 
-- [ ] **Step 2: 改写 `references/testing-skills.md`**
+- [x] **Step 2: 改写 `references/testing-skills.md`**
 
   按 `spec.md`「改后文案」2 与「详细设计」4 改写为全场景通用的「怎么试」（行数与措辞由技能编写师定）：覆盖①选真实任务（任务作脚手架不进 skill）、②有无指引对比与措辞试法、③重复几次看稳不稳（每条单独试）；删除全部 TDD 术语与映射表、压力叙事、`persuasion-principles.md` 引用及「危险信号——STOP」节；全文零出现 `模型`/`压力`/`借口`/`危险信号`/`RED|GREEN|REFACTOR|TDD` 与软件研发专属前提。
 
-- [ ] **Step 3: 改写 `references/discovery.md`**
+- [x] **Step 3: 改写 `references/discovery.md`**
 
   按 `spec.md`「改后文案」2 与「详细设计」3 精简改写（行数、措辞与最小骨架节名由技能编写师定）：保留 `description`（`何时使用：` 开头、只写触发条件与症状、绝不概括工作流）、命名（合并原文件重复的两处命名节）、关键词、体量效率、交叉引用（禁 `@` 强制加载）规则；原 8 节重模板换为最小骨架；不链 `anthropic-best-practices.md`；删除原 `:77` 的 `TDD` 示例；全场景通用且零禁词。
 
-- [ ] **Step 4: 验证 `SKILL.md` 逐字一致、文件清单与词面禁令**
+- [x] **Step 4: 验证 `SKILL.md` 逐字一致、文件清单与词面禁令**
 
 Run:
 ```bash
@@ -84,7 +84,7 @@ test "$(grep -rnE '借口|危险信号' src/skills/writing-skills | wc -l)" -eq 
 ```
 Expected: 全部退出 0，打印 `OK: SKILL.md 44 lines & 5 files exact`。
 
-- [ ] **Step 5: 验证 5 份技能文件通过全部内容守卫**
+- [x] **Step 5: 验证 5 份技能文件通过全部内容守卫**
 
 Run:
 ```bash
