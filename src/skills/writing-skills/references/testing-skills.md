@@ -187,15 +187,11 @@ IMPORTANT: This is a real scenario. You must choose and act.
 
 <After>
 ```markdown
-还没写测试就写了代码？删掉，从头再来——不留作「参考」、不边写测试边「适配」它，删除就是删除。
+还没写测试就写了代码？删掉，从头再来——不留作「参考」、不边写测试边「适配」它、不看它，删除就是删除。
 ```
 </After>
 
-其余加固手段均按需选用，不默认全套，做法见 `references/bulletproofing.md`：
-
-- **自我合理化表**：同类借口反复出现、单句拦不住时才按需建表。
-- **危险信号清单**：需要代理自检时按需创建。
-- **更新 `description`**：现有 `description` 漏掉一类通用触发情境时按需补抽象的触发类别，不塞单次场景细节。
+其余加固手段（自我合理化表、危险信号清单、更新 `description`）均按需选用、不默认全套，具体触发条件与做法见 `references/bulletproofing.md`。
 
 ### 重构后重新验证
 

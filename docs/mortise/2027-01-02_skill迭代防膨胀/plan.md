@@ -113,19 +113,19 @@
 - Consumes: Task 1 完成后的 `SKILL.md`；`docs/mortise/2027-01-02_skill迭代防膨胀/spec.md`「改动契约 → 2 & 3」
 - Produces: 修复死链、补齐「不看它」、消除重复触发条件的 `bulletproofing.md` 与 `testing-skills.md`，以及整包零反向指令审计与 `build/run-all` 全绿证据（供 Task 3 执行对照验证）
 
-- [ ] **Step 1: 按 spec 精确修齐 3 条次要问题（不碰其他行）**
+- [x] **Step 1: 按 spec 精确修齐 3 条次要问题（不碰其他行）**
 
   - `src/skills/writing-skills/references/bulletproofing.md:47`：保留 `references/testing-skills.md` 显示文本，将链接目标改为同目录相对路径 `[references/testing-skills.md](testing-skills.md)`（或与第 11 行一致改为纯文本 `references/testing-skills.md`）。
   - `src/skills/writing-skills/references/bulletproofing.md:75`：保留 `references/discovery.md` 显示文本，将链接目标改为同目录相对路径 `[references/discovery.md](discovery.md)`（或与第 11 行一致改为纯文本 `references/discovery.md`）。**严禁改动第 23–33 行 `<Good>` 示例。**
   - `src/skills/writing-skills/references/testing-skills.md:190`：在单句合并 `<After>` 示例中补回「不看它」（保持单句合并形态，如「还没写测试就写了代码？删掉，从头再来——不留作『参考』、不边写测试边『适配』它、不看它，删除就是删除。」）。
   - `src/skills/writing-skills/references/testing-skills.md:194-198`：将第 194 行（含末尾 `：`）与第 196–198 行三条近乎逐字重复 `bulletproofing.md:47,59,75` 的条件合并收短为一句完整指向 `references/bulletproofing.md`（保留「自我合理化表、危险信号清单、更新 `description` 均按需选用、不默认全套」语义，无悬空冒号；Review Focus #4）。
 
-- [ ] **Step 2: 执行构建同步与全套自动化校验（验收判据 3）**
+- [x] **Step 2: 执行构建同步与全套自动化校验（验收判据 3）**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && python3 scripts/build.py && bash tests/run-all.sh`
   Expected: 退出码 `0`；末尾打印 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`
 
-- [ ] **Step 3: 验证死链修复、次要修复到位、非目标未动及整包零反向指令（验收判据 1、2）**
+- [x] **Step 3: 验证死链修复、次要修复到位、非目标未动及整包零反向指令（验收判据 1、2）**
 
   Run:
   ```bash

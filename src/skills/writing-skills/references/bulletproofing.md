@@ -44,7 +44,7 @@
 
 ### 构建自我合理化表
 
-仅当同类借口反复出现、单句拦不住时，才按需建表；表内只放抽象归类后的高频借口，逐字原话留在交付报告或测试记录里（见 [references/testing-skills.md](references/testing-skills.md)）：
+仅当同类借口反复出现、单句拦不住时，才按需建表；表内只放抽象归类后的高频借口，逐字原话留在交付报告或测试记录里（见 [references/testing-skills.md](testing-skills.md)）：
 
 ```markdown
 | 借口 | 现实 |
@@ -72,7 +72,7 @@
 
 ### 更新 SDO，写入违规征兆
 
-仅当现有 `description` 漏掉一类通用触发情境时，才按需更新：写抽象触发类别，不塞单次测试场景细节。`description` 写法见 [references/discovery.md](references/discovery.md)：
+仅当现有 `description` 漏掉一类通用触发情境时，才按需更新：写抽象触发类别，不塞单次测试场景细节。`description` 写法见 [references/discovery.md](discovery.md)：
 
 ```yaml
 description: 何时使用：实现任何特性或修复 bug 时、编写实现代码之前
