@@ -48,20 +48,20 @@
 - Consumes: `src/skills/writing-skills/SKILL.md`（修改前基线版本）
 - Produces: `baseline_scenario`（固定的「已有旧规则的纪律型 skill 遇到新借口」提示词、原压力场景及待迭代样例 skill 文本）与 `baseline_report`（交付报告用：修改前行为记录，含「仅读 `SKILL.md`」组与「附读 reference」观察组；若本轮业主明示豁免行为验证，改为记录豁免说明）
 
-- [ ] **Step 1: 确认是否豁免或固定对照场景 `baseline_scenario`**
+- [x] **Step 1: 确认是否豁免或固定对照场景 `baseline_scenario`**
 
   若本轮调用方已明示业主豁免行为验证，跳过 Step 2–4，在 `baseline_report` 记「业主明示豁免行为验证（基线 RED 未跑）」，直接进入 Task 2。否则在仓库外临时上下文/会话变量中构造一份最小样例：
   - 一份含明确旧规则句、且同时带有一处可被新规则覆盖的冗旧句的纪律型 skill（再附一段仅针对「对照组不会犯的假想问题」的句子，用于观察是否删除）
   - 一个新出现的自我合理化借口 + 一条需保持合规的原压力场景
   - 同一套无指引对照组对照提示，确保该场景在无指引时确实触发失败
 
-- [ ] **Step 2: 以修改前 `src/skills/writing-skills/SKILL.md` 跑基线样本**
+- [x] **Step 2: 以修改前 `src/skills/writing-skills/SKILL.md` 跑基线样本**
 
   每次调用使用全新上下文（不修改仓库文件）：
   - 主组：system prompt 包含当前 `src/skills/writing-skills/SKILL.md` 全文，user message 为 `baseline_scenario` 的堵漏迭代任务；按 `SKILL.md` 第 288 行规程至少跑 5 次重复。
   - 观察组（对应 Review Focus #1）：同样上下文额外附读 `references/testing-skills.md` 与 `references/bulletproofing.md`，记录是否产出全套自我合理化表与危险信号清单。
 
-- [ ] **Step 3: 人工逐样本记录四项基线行为并核实无仓库污染**
+- [x] **Step 3: 人工逐样本记录四项基线行为并核实无仓库污染**
 
   人工通读全部样本输出（不依赖自动关键词计数），逐项记入 `baseline_report`：
   1. 是否优先改写/并入已有规则句（还是直接追加新句）
