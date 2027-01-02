@@ -6,4 +6,4 @@
 
 **自检截图。** `orca plugin shot stablyai.orca-excalidraw --editor '<绝对路径>' --width 2400 --height 2000 --out '<临时截图路径>'`；输出按章程落需求夹 `tmp/`，看完即弃。已知行为：视口聚焦内容中部，底部元素需另截或按坐标核对；字体加载报错 `Failed to load font` 可忽略。
 
-**保存不唤醒。** 对方改完须按 `Ctrl+S`（或开启 Editor Auto Save）后在对话里告知，再读回文件。
+**保存不唤醒。** 对方改完须按 `Ctrl+S`，或在设置 → 编辑器开启自动保存（Auto Save Files）后在对话里告知，再读回文件。

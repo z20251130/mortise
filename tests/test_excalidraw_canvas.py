@@ -1,4 +1,5 @@
-"""excalidraw-canvas 技能单测：scripts/lib.py 原语与边界。"""
+"""excalidraw-canvas 技能单测与文档契约：LibTests 覆盖 scripts/lib.py 原语与边界，
+ExcalidrawSkillDocTests 覆盖 SKILL.md 与 Orca 场景 editor.md 的契约与红线。"""
 
 import sys
 
@@ -150,6 +151,34 @@ class LibTests(unittest.TestCase):
         lib.bind(b1, bound)
         self.assertEqual(b1["boundElements"], [{"id": bound["id"], "type": "arrow"}])
 
+    def test_bind_creates_list_when_bound_elements_is_null_or_missing(self):
+        ar = lib.arrow((0, 0), [(0, 0), (10, 0)])
+        entry = {"id": ar["id"], "type": "arrow"}
+        for box in (
+            {"id": "null-box", "type": "rectangle", "boundElements": None},
+            {"id": "missing-box", "type": "rectangle"},
+        ):
+            lib.bind(box, ar)
+            self.assertEqual(box["boundElements"], [entry], box["id"])
+            lib.bind(box, ar)
+            self.assertEqual(box["boundElements"], [entry], box["id"])
+
+    def test_bind_preserves_existing_bound_elements(self):
+        ar = lib.arrow((0, 0), [(0, 0), (10, 0)])
+        existing = {
+            "id": "existing-box",
+            "type": "rectangle",
+            "boundElements": [{"id": "other-arrow", "type": "arrow"}],
+        }
+        lib.bind(existing, ar)
+        self.assertEqual(
+            existing["boundElements"],
+            [
+                {"id": "other-arrow", "type": "arrow"},
+                {"id": ar["id"], "type": "arrow"},
+            ],
+        )
+
     def test_scene_v2_skeleton_json_and_non_mutation(self):
         els = [lib.rect(0, 0, 100, 60), lib.text(10, 10, "你好")]
         snapshot = copy.deepcopy(els)
@@ -233,6 +262,7 @@ class ExcalidrawSkillDocTests(unittest.TestCase):
             "1.25",
             "不覆写",
             "elements",
+            "不可写时报错停下，不退回写仓根",
         ):
             self.assertIn(anchor, text, f"SKILL.md 缺少契约锚点 {anchor!r}")
 
@@ -260,6 +290,7 @@ class ExcalidrawSkillDocTests(unittest.TestCase):
             "tmp/",
             "Failed to load font",
             "Auto Save",
+            "Auto Save Files",
             "Ctrl+S",
             "<绝对路径>",
             "<临时截图路径>",

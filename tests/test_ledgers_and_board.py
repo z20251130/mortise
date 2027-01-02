@@ -119,10 +119,11 @@ class LedgersAndBoardTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout
 
-    def run_track(self, *args, cwd=None):
+    def run_track(self, *args, cwd=None, env=None):
         return subprocess.run(
             ["bash", str(REQ_TRACK), *args],
             cwd=cwd or self.repo,
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -550,6 +551,38 @@ class LedgersAndBoardTests(unittest.TestCase):
                 self.assert_cjk_stderr(out)
             finally:
                 mortise.chmod(0o755)
+
+            # docs/mortise 可建、但 tmp/.gitignore 写入失败：PATH 上的 mkdir
+            # 垫片新建 tmp/ 后立刻 chmod 0555，使随后的重定向失败并走 || die。
+            real_mkdir = shutil.which("mkdir")
+            self.assertIsNotNone(real_mkdir)
+            shim_dir = self.repo.parent / "mkdir-shim"
+            shim_dir.mkdir()
+            shim = shim_dir / "mkdir"
+            shim.write_text(
+                "#!/bin/sh\n"
+                f'"{real_mkdir}" "$@" || exit $?\n'
+                'for last in "$@"; do :; done\n'
+                'case "$last" in */tmp) chmod 0555 "$last" ;; esac\n',
+                encoding="utf-8",
+            )
+            shim.chmod(0o755)
+            folder = "2027-01-02_忽略文件不可写验证"
+            env = {
+                **os.environ,
+                "PATH": str(shim_dir) + os.pathsep + os.environ.get("PATH", ""),
+            }
+            tmp_dir = mortise / folder / "tmp"
+            try:
+                out = self.run_track("init", folder, env=env)
+                self.assertEqual(out.returncode, 1, out.stderr)
+                self.assertIn("无法写入临时夹忽略文件", out.stderr)
+                self.assertTrue(tmp_dir.is_dir())
+                self.assertFalse((tmp_dir / ".gitignore").exists())
+                self.assertFalse(self.card(folder).exists())
+            finally:
+                if tmp_dir.is_dir():
+                    tmp_dir.chmod(0o755)
 
     # ---------- issue-track ----------
 

@@ -96,10 +96,11 @@ def arrow(start, points, color=INK, sw=2, style="solid", group=None, start_box=N
 
 
 def bind(box, ar):
-    links = box.setdefault("boundElements", [])
+    links = box.get("boundElements") or []
     entry = {"id": ar["id"], "type": "arrow"}
     if entry not in links:
         links.append(entry)
+    box["boundElements"] = links
 
 
 def scene(elements, *, font_family=FONT, bg="#ffffff"):

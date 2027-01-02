@@ -561,7 +561,7 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
 
     def test_all_nine_charters_carry_unified_output_placement_rule(self):
         """九份渲染章程均携带统一工作产物落点规则，且无旧落点残留。"""
-        required = ("assets/", "tmp/", "tmp/.gitignore", "*", "!/.gitignore", "非目录占用")
+        required = ("assets/", "tmp/", "tmp/.gitignore", "含 `*` 与 `!/.gitignore`", "非目录占用")
         for rid in ROLE_IDS:
             charter = (
                 MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
