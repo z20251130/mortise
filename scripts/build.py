@@ -461,7 +461,7 @@ def render_expected_tree(root: Path, target: str = "orca") -> dict[str, bytes]:
 def build_project(root: Path, target: str = "orca") -> None:
     """按场景全量构建：临时目录渲染 -> 原子替换 seats/<target>/ 子树，旧岗位不残留。
 
-    seats/ 根不存在时先创建；seats/ 根本身与别的场景目录不动；替换失败回滚；
+    seats/ 根不存在时先创建，已存在也补 chmod 0755；别的场景目录不动；替换失败回滚；
     seats/ 根或目标子树根为有效软链时报错拒绝（软链），不穿透写入。
     """
     root = Path(root)
@@ -489,7 +489,7 @@ def build_project(root: Path, target: str = "orca") -> None:
             seats_root.unlink()
         if not seats_root.exists():
             seats_root.mkdir()
-            seats_root.chmod(PRODUCT_DIR_MODE)
+        seats_root.chmod(PRODUCT_DIR_MODE)
         target_dir = seats_root / target
         previous = tmp / "previous-target"
         moved_previous = False
@@ -516,10 +516,9 @@ def check_project(root: Path, target: str = "orca") -> list[str]:
 
     返回差异描述列表（空列表代表完全同步）。同时反扫 ``seats/<target>/``
     子树：任何多余文件、多余空目录、符号链接或 ``__pycache__`` 目录，以及
-    任何文件/目录权限漂移都记为问题；别的场景目录不算多余。``seats/`` 根
-    目录模式检查保留；LEGACY_PRODUCT_PATHS 里的旧产物目录（含悬空软链）
-    还在也报。开发者在 tests/ 或 scripts/ 下留下的字节码缓存不在生成物域内，
-    不会误报。
+    文件可执行位漂移都记为问题；目录不比权限模式；别的场景目录不算多余。
+    LEGACY_PRODUCT_PATHS 里的旧产物目录（含悬空软链）还在也报。开发者在
+    tests/ 或 scripts/ 下留下的字节码缓存不在生成物域内，不会误报。
     """
     root = Path(root)
     expected = render_expected_tree(root, target)
@@ -540,20 +539,15 @@ def check_project(root: Path, target: str = "orca") -> list[str]:
             if disk.read_bytes() != expected[rel]:
                 issues.append(f"漂移: {rel}")
             mode = stat.S_IMODE(disk.stat().st_mode)
-            if mode != PRODUCT_FILE_MODE:
+            if bool(mode & stat.S_IXUSR) != bool(PRODUCT_FILE_MODE & stat.S_IXUSR):
                 issues.append(
-                    f"漂移(文件权限): {rel}"
-                    f"（应为 {oct(PRODUCT_FILE_MODE)}，实际 {oct(mode)}）"
+                    f"漂移(可执行位): {rel}"
+                    f"（写出定值 {oct(PRODUCT_FILE_MODE)}，实际 {oct(mode)}）"
                 )
     seats = root / "seats"
     if seats.is_symlink():
         issues.append("漂移(符号链接): seats")
     elif seats.is_dir():
-        if stat.S_IMODE(seats.stat().st_mode) != PRODUCT_DIR_MODE:
-            issues.append(
-                f"漂移(目录权限): {seats.relative_to(root).as_posix()}"
-                f"（应为 {oct(PRODUCT_DIR_MODE)}，实际 {oct(stat.S_IMODE(seats.stat().st_mode))}）"
-            )
         target_seat = seats / target
         if target_seat.is_symlink():
             issues.append(
@@ -571,11 +565,6 @@ def check_project(root: Path, target: str = "orca") -> list[str]:
                         issues.append(f"漂移(字节码缓存): {rel}/")
                     elif rel not in expected_dirs:
                         issues.append(f"多余(目录): {rel}/")
-                    elif stat.S_IMODE(path.stat().st_mode) != PRODUCT_DIR_MODE:
-                        issues.append(
-                            f"漂移(目录权限): {rel}"
-                            f"（应为 {oct(PRODUCT_DIR_MODE)}，实际 {oct(stat.S_IMODE(path.stat().st_mode))}）"
-                        )
                     continue
                 if rel not in expected:
                     issues.append(f"多余: {rel}")

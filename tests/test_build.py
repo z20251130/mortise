@@ -63,6 +63,9 @@ class BuildAndHarnessTests(unittest.TestCase):
     def test_fixture_build_generates_seats_with_pinned_modes(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_root(Path(td))
+            # 预置已存在的 seats/ 根为 0775：build 后应被补 chmod 回 0755。
+            (root / "seats").mkdir()
+            (root / "seats").chmod(0o775)
             old_umask = os.umask(0)
             try:
                 build.build_project(root)
@@ -363,7 +366,7 @@ class BuildAndHarnessTests(unittest.TestCase):
             self.assertTrue(any("漂移(字节码缓存)" in i for i in cache_issues), cache_issues)
             self.assertTrue(any("bad.pyc" in i for i in cache_issues), cache_issues)
 
-            # 多余空目录、跨岗位目录软链、文件软链、文件权限漂移、旧产物悬空软链都要报。
+            # 多余空目录、跨岗位目录软链、文件软链、文件可执行位漂移、旧产物悬空软链都要报。
             build.build_project(root)
             empty_dir = root / "seats/orca/reviewer/.agents/skills/extra-empty"
             empty_dir.mkdir(mode=0o755)
@@ -386,16 +389,24 @@ class BuildAndHarnessTests(unittest.TestCase):
 
             build.build_project(root)
             (root / "seats/orca/reviewer/.agents/skills/using-mortise/SKILL.md").chmod(0o755)
-            self.assertTrue(any("漂移(文件权限)" in i for i in build.check_project(root)))
+            self.assertTrue(any("漂移(可执行位)" in i for i in build.check_project(root)))
 
-            # 旧产物目录（含悬空软链）、目录权限漂移，都要报。
+            # 旧产物目录（含悬空软链）要报；目录权限不再比。
             build.build_project(root)
             (root / "roles").symlink_to("nonexistent-legacy-target")
             self.assertTrue(any("多余(旧产物)" in i and "roles" in i for i in build.check_project(root)))
             (root / "roles").unlink()
             (root / "seats/orca/reviewer/.agents/skills").chmod(0o777)
-            self.assertTrue(any("目录权限" in i for i in build.check_project(root)))
+            self.assertEqual(build.check_project(root), [])
+
+    def test_check_tolerates_umask_002_checkout_modes(self):
+        """umask 002 检出形态（文件 0664、目录 0775）不算漂移。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_root(Path(td))
             build.build_project(root)
+            for p in (root / "seats").rglob("*"):
+                p.chmod(0o775 if p.is_dir() else 0o664)
+            (root / "seats").chmod(0o775)
             self.assertEqual(build.check_project(root), [])
 
     def test_build_project_rolls_back_on_swap_failure_and_handles_dangling_symlink(self):
