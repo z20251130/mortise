@@ -556,22 +556,28 @@ class IsolationAndHarnessIntegrationTests(unittest.TestCase):
             self.assertNotIn("一律写进最终消息", charter, rid)
 
     def test_coordinator_charter_alone_carries_decision_request_discipline(self):
-        """统筹官章程（且仅统筹官）含「回件转决定请求」纪律句；探针短语不落其他产物（需求 20261231203726 验收 3）。"""
-        keyword = "只有业主答得了的问题"
+        """统筹官章程（且仅统筹官）含收发一体转达纪律关键词且无旧尾句残留；探针词不落其他产物。"""
+        keywords = ("只有业主答得了的问题", "随回件", "不在派工会话里问")
         for rid in ROLE_IDS:
             charter = (
                 MORTISE_ROOT / "seats/orca" / rid / ".agents/skills/using-mortise/SKILL.md"
             ).read_text(encoding="utf-8")
             if rid == "coordinator":
-                self.assertIn(keyword, charter, rid)
+                for kw in keywords:
+                    self.assertIn(kw, charter, f"{rid} 缺 {kw}")
+                for retired in ("自己能答、能裁的照旧", "选型、口径、拍板"):
+                    self.assertNotIn(retired, charter, f"{rid} 残留旧尾句 {retired}")
             else:
-                self.assertNotIn(keyword, charter, rid)
+                for kw in keywords:
+                    self.assertNotIn(kw, charter, f"{rid} 不应含 {kw}")
         for stray in (
             MORTISE_ROOT / "seats/orca/manifest.json",
             MORTISE_ROOT / "README.md",
             MORTISE_ROOT / "seats/orca/coordinator/.agents/skills/orchestrating-plans/references/role-roster.md",
         ):
-            self.assertNotIn(keyword, stray.read_text(encoding="utf-8"), stray.name)
+            text = stray.read_text(encoding="utf-8")
+            for kw in keywords:
+                self.assertNotIn(kw, text, f"{stray.name} 不应含 {kw}")
 
 
 if __name__ == "__main__":
