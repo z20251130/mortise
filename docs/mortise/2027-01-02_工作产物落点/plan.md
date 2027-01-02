@@ -192,7 +192,7 @@ Expected: 全部单元测试 OK（0 failures）；`!/.gitignore` 精确命中上
   - `bind(box, ar) -> None`（向 `box["boundElements"]` 追加 `{"id": ar["id"], "type": "arrow"}`，同箭头 id 幂等）
   - `scene(elements, *, font_family=FONT, bg="#ffffff") -> dict`（纯组装，返回新 `list(elements)`，不改入参列表或元素；`appState` 含 `gridSize: None`, `viewBackgroundColor: bg`, `currentItemFontFamily: font_family`）
 
-- [ ] **Step 1: Write the failing tests in `tests/test_excalidraw_canvas.py`**
+- [x] **Step 1: Write the failing tests in `tests/test_excalidraw_canvas.py`**
 
 新建 `tests/test_excalidraw_canvas.py`（顶部设 `sys.dont_write_bytecode = True`，通过 `importlib.util` 加载 `src/skills/excalidraw-canvas/scripts/lib.py`），包含 `LibTests` 测试类覆盖以下断言：
 - `test_no_global_mutable_state_or_seeded_rng`：源码不含 `random.seed(`、`gen.py`、`梳理师`、`Orca`/`orca`、第三方 import；模块无 `E`、`step_box`、`NOW` 属性。
@@ -202,16 +202,16 @@ Expected: 全部单元测试 OK（0 failures）；`!/.gitignore` 精确命中上
 - `test_arrow_binding_negative_coords_and_validation`：负相对坐标 `points=[(0, 0), (-40, -30)]` 产出 `width == 40, height == 30`；默认 `roundness is None`、`sharp=False` 产出 `{"type": 2}`；`len(points) < 2`（`[]` 与 `[(0, 0)]`）抛 `ValueError`；传 `start_box=b1["id"], end_box=b2["id"]` 不改 `b1["boundElements"]`/`b2["boundElements"]`；调用 `bind(b1, ar)` 两次仅留一条 `{"id": ar["id"], "type": "arrow"}`。
 - `test_scene_v2_skeleton_json_and_non_mutation`：`scene(els, font_family=2, bg="#f8f9fa")` 产出 `type == "excalidraw"`, `version == 2`, `appState == {"gridSize": None, "viewBackgroundColor": "#f8f9fa", "currentItemFontFamily": 2}`, `files == {}`；`els.append(...)` 不影响已返回 `s["elements"]`；元素字典无 `fontFamily` 篡改；`json.loads(json.dumps(s, ensure_ascii=False))` 可逆；`uid()` 两次调用不相等、`sid() >= 1`；`base(...)["updated"]` 为正整数毫秒时间戳且调用时计算（`unittest.mock.patch("time.time", side_effect=[1000.0, 2000.0])` 产出 `1000000` 与 `2000000`）。
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_excalidraw_canvas.LibTests -v`
 Expected: FAIL（`FileNotFoundError` 或模块缺失：`src/skills/excalidraw-canvas/scripts/lib.py` 不存在）。
 
-- [ ] **Step 3: Create `src/skills/excalidraw-canvas/scripts/lib.py`**
+- [x] **Step 3: Create `src/skills/excalidraw-canvas/scripts/lib.py`**
 
 以基线 `docs/mortise/2027-01-02_工作产物落点/assets/excalidraw-canvas/lib.py` 为底本迁移清理：保留色板与 `FONT`/`LH` 常量，移除 `NOW`、`random.seed(71)`、`E`、`step_box`、历史对话与 `gen.py` 及 `Orca` 注释，修正 `tw` docstring（窄标点 `0.36`），按 Interfaces 补齐 `ellipse` 默认值、`arrow` 的 `sharp=True` 与 `len(points) < 2` 校验、`bind` 幂等去重、`scene` 纯组装、`base` 实时毫秒时间戳；确认仅用标准库且无净化禁词/场景名。
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_excalidraw_canvas.LibTests -v`
 Expected: PASS（全部 `LibTests` 用例通过，0 failures，且 `src/skills/excalidraw-canvas/scripts/__pycache__` 不存在）。
