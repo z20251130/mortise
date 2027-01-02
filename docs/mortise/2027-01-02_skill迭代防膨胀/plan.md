@@ -104,7 +104,7 @@
 - Consumes: Task 1 确立的权威源标题 `SKILL.md`「REFACTOR：堵住漏洞」；`docs/mortise/2027-01-02_skill迭代防膨胀/spec.md`「整包对齐契约 → 2. `references/bulletproofing.md`」
 - Produces: 已收敛为按需工具箱且无悬空引用的 `references/bulletproofing.md`（供 Task 3 `testing-skills.md` 指向引用）及同步后的 `seats/` 副本
 
-- [ ] **Step 1: 按 spec 契约改写 `bulletproofing.md` 6 处目标位置**
+- [x] **Step 1: 按 spec 契约改写 `bulletproofing.md` 6 处目标位置**
 
   - 第 3 行（文首）：明示本文件按需使用；迭代改写、收口重排、抽象去场景与记录去向以 `SKILL.md`「REFACTOR：堵住漏洞」为准（只指向，不复述长规则）。
   - 第 13–33 行（`明确堵住每一个漏洞`）：优先把绕过手法抽象为通用条件并改写进已有规则句；确有必要才用「没有例外」句式，不贴单次测试原话。
@@ -113,12 +113,12 @@
   - 第 57–71 行（`创建危险信号清单`）：改为按需创建（不默认与自我合理化表凑成全套），条目写抽象念头而非单次场景原话。
   - 第 73–79 行（`更新 SDO，写入违规征兆`）：改为仅当现有 `description` 漏掉一类通用触发情境时按需更新，写抽象触发类别、不塞单次测试场景细节，并指向 `references/discovery.md`。
 
-- [ ] **Step 2: 执行构建同步与全套自动化校验**
+- [x] **Step 2: 执行构建同步与全套自动化校验**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && python3 scripts/build.py && bash tests/run-all.sh`
   Expected: 退出码 `0`；末尾打印 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`
 
-- [ ] **Step 3: 核验悬空引用已修、反向指令清零且改动未越界**
+- [x] **Step 3: 核验悬空引用已修、反向指令清零且改动未越界**
 
   Run:
   ```bash
