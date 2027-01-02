@@ -9,13 +9,35 @@ import copy
 import importlib.util
 import json
 import random
+import re
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from _shared import (
+    BOOTSTRAP_PREFIX,
+    FORBIDDEN_PURIFICATION,
+    FRONTMATTER_BUDGET,
+    parse_frontmatter,
+)
+from test_isolation_and_harnesses import SCENARIO_NAMES, redline_hits
+from test_skill_wording import LEGACY_WORDS
+from test_specialist_skills import TOPOLOGY_FORBIDDEN
+
 ROOT = Path(__file__).resolve().parents[1]
 LIB_PATH = ROOT / "src" / "skills" / "excalidraw-canvas" / "scripts" / "lib.py"
+SKILL_MD = ROOT / "src" / "skills" / "excalidraw-canvas" / "SKILL.md"
+EDITOR_MD = (
+    ROOT
+    / "src"
+    / "scenarios"
+    / "orca"
+    / "skills"
+    / "excalidraw-canvas"
+    / "references"
+    / "editor.md"
+)
 
 
 def load_lib():
@@ -155,6 +177,95 @@ class LibTests(unittest.TestCase):
         with mock.patch("time.time", side_effect=[1000.0, 2000.0]):
             self.assertEqual(lib.base("rectangle", 0, 0, 1, 1)["updated"], 1000000)
             self.assertEqual(lib.base("rectangle", 0, 0, 1, 1)["updated"], 2000000)
+
+
+class ExcalidrawSkillDocTests(unittest.TestCase):
+    maxDiff = None
+
+    def test_skill_md_frontmatter_redlines_and_contract(self):
+        self.assertTrue(SKILL_MD.is_file(), f"缺少技能文档: {SKILL_MD}")
+        text = SKILL_MD.read_text(encoding="utf-8")
+        fields = parse_frontmatter(text, "src/skills/excalidraw-canvas/SKILL.md")
+        self.assertEqual(sorted(fields), ["description", "name"])
+        self.assertEqual(fields["name"], "excalidraw-canvas")
+        self.assertTrue(fields["description"].startswith(BOOTSTRAP_PREFIX))
+        self.assertLessEqual(
+            len(fields["name"]) + len(fields["description"]),
+            FRONTMATTER_BUDGET,
+        )
+        for forbidden in (
+            FORBIDDEN_PURIFICATION
+            + TOPOLOGY_FORBIDDEN
+            + LEGACY_WORDS
+            + (
+                "插件",
+                "关联项目",
+                "SOUL.md",
+                "岗位包",
+                "docs/mortise/",
+                "!/.gitignore",
+                "<本技能目录>/references/editor.md",
+            )
+        ):
+            self.assertNotIn(forbidden, text, f"SKILL.md 含禁词 {forbidden!r}")
+        for name in SCENARIO_NAMES:
+            self.assertIsNone(
+                re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE),
+                f"SKILL.md 命中场景名 {name}",
+            )
+        for anchor in (
+            "references/editor.md",
+            "<本技能目录>/scripts/lib.py",
+            "assets/",
+            "tmp/",
+            "isDeleted",
+            "rectangle",
+            '{"type": 3}',
+            '{"type": 2}',
+            "currentItemFontFamily",
+            "startBinding",
+            "endBinding",
+            "boundElements",
+            "bind",
+            "containerId",
+            "groupIds",
+            "fontFamily: 5",
+            "1.25",
+            "不覆写",
+            "elements",
+        ):
+            self.assertIn(anchor, text, f"SKILL.md 缺少契约锚点 {anchor!r}")
+
+    def test_orca_editor_md_redlines_and_contract(self):
+        self.assertTrue(EDITOR_MD.is_file(), f"缺少场景叠加文档: {EDITOR_MD}")
+        text = EDITOR_MD.read_text(encoding="utf-8")
+        self.assertEqual(
+            redline_hits(
+                "seats/orca/analyst/.agents/skills/"
+                "excalidraw-canvas/references/editor.md",
+                text,
+            ),
+            [],
+        )
+        for forbidden in (
+            FORBIDDEN_PURIFICATION + LEGACY_WORDS + ("插件", "!/.gitignore")
+        ):
+            self.assertNotIn(forbidden, text, f"editor.md 含禁词 {forbidden!r}")
+        for anchor in (
+            "stablyai.orca-excalidraw",
+            "orca plugin open",
+            "orca plugin shot",
+            "orca repo list",
+            "assets/",
+            "tmp/",
+            "Failed to load font",
+            "Auto Save",
+            "Ctrl+S",
+            "<绝对路径>",
+            "<临时截图路径>",
+            "绝不对需求夹 `tmp/` 里的文件运行 `orca plugin open`",
+        ):
+            self.assertIn(anchor, text, f"editor.md 缺少契约锚点 {anchor!r}")
 
 
 if __name__ == "__main__":

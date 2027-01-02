@@ -236,7 +236,7 @@ Expected: PASS（全部 `LibTests` 用例通过，0 failures，且 `src/skills/e
   - 共享技能文档 `src/skills/excalidraw-canvas/SKILL.md`（frontmatter `name: excalidraw-canvas`）
   - 场景叠加文档 `src/scenarios/orca/skills/excalidraw-canvas/references/editor.md`（中性相对路径 `references/editor.md`，仅进入 `orca` 目标）
 
-- [ ] **Step 1: Add failing doc-contract tests `ExcalidrawSkillDocTests` to `tests/test_excalidraw_canvas.py`**
+- [x] **Step 1: Add failing doc-contract tests `ExcalidrawSkillDocTests` to `tests/test_excalidraw_canvas.py`**
 
 在 `tests/test_excalidraw_canvas.py` 追加 `ExcalidrawSkillDocTests`，复用 `_shared`（`parse_frontmatter`, `BOOTSTRAP_PREFIX`, `FRONTMATTER_BUDGET`, `FORBIDDEN_FRAGMENTS`, `FORBIDDEN_PURIFICATION`）及 `test_isolation_and_harnesses.redline_hits` / `SCENARIO_NAMES`、`test_skill_wording.LEGACY_WORDS` 与 `test_specialist_skills.TOPOLOGY_FORBIDDEN`：
 - `test_skill_md_frontmatter_redlines_and_contract`：
@@ -248,12 +248,12 @@ Expected: PASS（全部 `LibTests` 用例通过，0 failures，且 `src/skills/e
   - 零命中 `FORBIDDEN_PURIFICATION`、`LEGACY_WORDS`、`插件`、`!/.gitignore`
   - 必含契约锚点：`stablyai.orca-excalidraw`、`orca plugin open`、`orca plugin shot`、`orca repo list`、`assets/`、`tmp/`、`Failed to load font`、`Auto Save`、`Ctrl+S`、`<绝对路径>`、`<临时截图路径>`、不对需求夹 `tmp/` 文件运行 `orca plugin open` 的禁令语义
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_excalidraw_canvas.ExcalidrawSkillDocTests -v`
 Expected: FAIL（`SKILL.md` 与 `references/editor.md` 不存在）。
 
-- [ ] **Step 3: Write `SKILL.md` and `references/editor.md`**
+- [x] **Step 3: Write `SKILL.md` and `references/editor.md`**
 
 按最简短、只写契约与踩坑、零废话范围句与零领域枚举原则编写两份文件：
 1. `src/skills/excalidraw-canvas/SKILL.md`：
@@ -263,7 +263,7 @@ Expected: FAIL（`SKILL.md` 与 `references/editor.md` 不存在）。
    - 点名扩展用 `stablyai.orca-excalidraw` 或「扩展」（不用「插件」，不写 `worktree`/`docs/mortise/`/`统筹官`/`!/.gitignore` 及 `<…目录>` 占位符）。
    - 4 条：只提供编辑器不提供工具（直接读写磁盘）→ 打开命令 `orca plugin open stablyai.orca-excalidraw --editor '<绝对路径>'` + 不在已登记项目内会被永久登记（`orca repo list` 可见、无 CLI 移除，落需求夹 `assets/` 不触发新登记）+ **绝不对需求夹 `tmp/` 里的文件运行 `orca plugin open`**（`tmp/` 存用完即弃临时物，共同涂改画布一律落 `assets/`）→ 自检截图 `orca plugin shot stablyai.orca-excalidraw --editor '<绝对路径>' --width 2400 --height 2000 --out '<临时截图路径>'`（输出按章程落需求夹 `tmp/`；视口聚焦内容中部，底部需另截或按坐标核对；忽略 `Failed to load font`）→ 保存不唤醒（提醒对方 Ctrl+S 或开启 Editor Auto Save 后告知再读回）。
 
-- [ ] **Step 4: Run verification and confirm it passes**
+- [x] **Step 4: Run verification and confirm it passes**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_excalidraw_canvas test_skill_wording -v && ! grep -rlF '!/.gitignore' src/scenarios/ src/skills/excalidraw-canvas/`
 Expected: PASS（0 failures）；`!/.gitignore` 在上述目录零命中；退出码 0。
