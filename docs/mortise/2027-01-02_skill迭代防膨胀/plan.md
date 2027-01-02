@@ -53,7 +53,7 @@
 - Consumes: `docs/mortise/2027-01-02_skill迭代防膨胀/spec.md`「整包对齐契约 → 1. `src/skills/writing-skills/SKILL.md`」
 - Produces: 已收敛权威源与包内 5 处引用的 `src/skills/writing-skills/SKILL.md`（供 Task 2/3 引用其 `### REFACTOR：堵住漏洞` 节标题）及同步后的 `seats/` 副本
 
-- [ ] **Step 1: 按 spec 契约改写 `SKILL.md` 目标位置（不硬写死文案，可在 `/tmp` 先做微型措辞校验）**
+- [x] **Step 1: 按 spec 契约改写 `SKILL.md` 目标位置（不硬写死文案，可在 `/tmp` 先做微型措辞校验）**
 
   逐处完成（保留节标题 `### REFACTOR：堵住漏洞` 供包内他处指向）：
   - 第 278–282 行（唯一权威源）：保留「改写/并入、通读删旧、每节一事、一条规则只写一处、记录留在交付报告或 references」，并补齐：① 正面做法——把具体借口与场景抽象为可复用通用条件后写入规则句（按需更新的 `description` 同理），不引单次测试场景原话或专有细节；② 形式按需——自我合理化表、危险信号清单、新增 `description` 触发项均按需选用，不默认全套；③ 篇幅原则——以可读清晰为先，不机械卡行数。
@@ -65,12 +65,12 @@
 
   若实施期需收紧行文，可先用临时脚本在 `/tmp` 对照 `baseline_scenario` 做微测后再落盘，不污染仓库。
 
-- [ ] **Step 2: 执行构建同步与全套自动化校验**
+- [x] **Step 2: 执行构建同步与全套自动化校验**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && python3 scripts/build.py && bash tests/run-all.sh`
   Expected: 退出码 `0`；末尾打印 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`
 
-- [ ] **Step 3: 核验 `SKILL.md` 非目标纪律段零改动与仅改目标文件**
+- [x] **Step 3: 核验 `SKILL.md` 非目标纪律段零改动与仅改目标文件**
 
   Run:
   ```bash
