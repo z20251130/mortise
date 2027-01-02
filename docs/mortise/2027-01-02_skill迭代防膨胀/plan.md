@@ -150,7 +150,7 @@
 - Consumes: Task 1 权威源（`SKILL.md`「REFACTOR：堵住漏洞」）、Task 2 工具箱（`references/bulletproofing.md`）与 `spec.md`「整包对齐契约 → 3. `references/testing-skills.md`」
 - Produces: 整包口径对齐且通过自动化全绿与人工逐处反向指令审计的 3 份 `src/` 源文件与 3 份 `seats/` 同步副本（供 Task 4 执行行为对照）
 
-- [ ] **Step 1: 按 spec 契约改写 `testing-skills.md` 目标位置**
+- [x] **Step 1: 按 spec 契约改写 `testing-skills.md` 目标位置**
 
   - 第 13、38、366 行（概览 / TDD 映射 / 速查表）：`自我合理化表` 标按需；`REFACTOR` 动作改为指向 `SKILL.md`「REFACTOR：堵住漏洞」，移除「加上反制 / 为新的自我合理化加反制」。
   - 第 176 行：移除「它们会成为你的自我合理化表」，改为逐字借口记入交付报告或测试记录，不直接贴进 skill 正文。
@@ -160,12 +160,12 @@
   - 第 322–330 行（`测试核对清单` 的 `REFACTOR 阶段`）：删除与 `SKILL.md` 重复且反向的 4 项（为每个漏洞加明确反制、更新自我合理化表、更新危险信号清单、用违规症状更新 description），改为指向 `SKILL.md` 的 REFACTOR 核对清单 + 仅保留测试侧独有项（重测验证合规、元测试验证清晰度、最大压力下遵循规则、测试记录归入交付报告或测试记录）。
   - 第 350–353 行（`常见错误`）：`含糊的修法` 修法改为「改写为具体通用条件，不靠堆砌禁令列表」。
 
-- [ ] **Step 2: 执行构建同步与全套自动化校验（验收判据 3）**
+- [x] **Step 2: 执行构建同步与全套自动化校验（验收判据 3）**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && python3 scripts/build.py && bash tests/run-all.sh`
   Expected: 退出码 `0`；末尾打印 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`
 
-- [ ] **Step 3: 整包反向指令人工逐处核对（验收判据 2，含 Review Focus #1）**
+- [x] **Step 3: 整包反向指令人工逐处核对（验收判据 2，含 Review Focus #1）**
 
   Run:
   ```bash
@@ -173,7 +173,7 @@
   ```
   人工逐处审读 3 份源文件（重点复查 `testing-skills.md:233` 原「引用新的小节」等邻近措辞）：确认再无反向指令或默认全套要求，且完整迭代规则只在 `SKILL.md` `### REFACTOR：堵住漏洞` 写一处、包内别处只指向。如发现残余隐性反向指令，仅在 3 份文件内就地收口并重跑 Step 2。
 
-- [ ] **Step 4: 核验整包精确文件范围与非目标零改动（验收判据 1）**
+- [x] **Step 4: 核验整包精确文件范围与非目标零改动（验收判据 1）**
 
   Run:
   ```bash
