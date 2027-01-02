@@ -667,13 +667,28 @@ class ScenarioAssemblyTests(unittest.TestCase):
             )
 
     def test_standalone_target_carries_git_scripts_and_no_orca_word(self):
-        """⑧真实场景互证（standalone 侧）：产物带两脚本，全文无 orca 字样。"""
+        """⑧真实场景互证（standalone 侧）：产物带两脚本，全文无 orca 字样；
+        excalidraw-canvas 只带共享区产物、不带 orca 场景叠加的 editor.md。"""
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_root(Path(td))
             build.build_project(root, "standalone")
             base = root / "seats/standalone/coordinator/.agents/skills/orchestrating-plans"
             self.assertTrue((base / "scripts/worktree-open").is_file())
             self.assertTrue((base / "scripts/worktree-close").is_file())
+            self.assertEqual(build.check_project(root, "standalone"), [])
+            excalidraw_roles = {"coordinator", "analyst", "architect", "ux-designer"}
+            for rid in ROLE_IDS:
+                skill_dir = (
+                    root / "seats/standalone" / rid / ".agents/skills/excalidraw-canvas"
+                )
+                if rid in excalidraw_roles:
+                    self.assertTrue((skill_dir / "SKILL.md").is_file(), rid)
+                    self.assertTrue((skill_dir / "scripts/lib.py").is_file(), rid)
+                    self.assertFalse(
+                        (skill_dir / "references/editor.md").exists(), rid
+                    )
+                else:
+                    self.assertFalse(skill_dir.exists(), rid)
             seats = root / "seats/standalone"
             hits = []
             for path in sorted(seats.rglob("*")):

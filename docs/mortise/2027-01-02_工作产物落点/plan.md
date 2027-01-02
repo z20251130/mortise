@@ -287,7 +287,7 @@ Expected: PASS（0 failures）；`!/.gitignore` 在上述目录零命中；退�
 - Consumes: Task 1 `using-mortise.md.tmpl`、Task 2 `scripts/lib.py`、Task 3 `SKILL.md` & `references/editor.md`。
 - Produces: 更新后的 `src/roles.json` 与重建的 `seats/orca/`（9 个岗位包零漂移）。
 
-- [ ] **Step 1: Update tests in `tests/test_isolation_and_harnesses.py` and `tests/test_build.py`**
+- [x] **Step 1: Update tests in `tests/test_isolation_and_harnesses.py` and `tests/test_build.py`**
 
 1. `tests/test_isolation_and_harnesses.py`：
    - `EXPECTED_SKILLS` 为 `coordinator`、`analyst`、`architect`、`ux-designer` 4 岗加入 `"excalidraw-canvas"`。
@@ -296,12 +296,12 @@ Expected: PASS（0 failures）；`!/.gitignore` 在上述目录零命中；退�
 2. `tests/test_build.py`：
    - 扩展 `ScenarioAssemblyTests.test_standalone_target_carries_git_scripts_and_no_orca_word`：断言 `build.check_project(root, "standalone") == []`；4 个配岗（`coordinator`, `analyst`, `architect`, `ux-designer`）均含 `excalidraw-canvas/SKILL.md` 与 `excalidraw-canvas/scripts/lib.py` 且不含 `excalidraw-canvas/references/editor.md`；其余 5 岗不含 `excalidraw-canvas/` 目录；全树零 `\borca\b`（既有断言保留）。
 
-- [ ] **Step 2: Run targeted tests to verify they fail**
+- [x] **Step 2: Run targeted tests to verify they fail**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_isolation_and_harnesses test_build -v`
 Expected: FAIL（`EXPECTED_SKILLS` 不匹配、九份章程尚未重建、4 岗缺 `excalidraw-canvas`）。
 
-- [ ] **Step 3: Edit `src/roles.json` and rebuild `seats/orca/`**
+- [x] **Step 3: Edit `src/roles.json` and rebuild `seats/orca/`**
 
 1. `src/roles.json`（不改任何 `description`，其余 5 岗原样不动）：
    - `coordinator`、`analyst`、`architect`、`ux-designer` 的 `skills` 末尾各追加 `"excalidraw-canvas"`。
@@ -312,7 +312,7 @@ Expected: FAIL（`EXPECTED_SKILLS` 不匹配、九份章程尚未重建、4 岗�
      - `ux-designer` 第 2 条：`设计模式下仅允许创建或修改目标 DESIGN.md、UX 规格文档（.md）、纯静态自包含原型文件（.html/.svg，零服务端、零外部依赖）以及按章程落需求夹 assets/ 的讨论画布与 tmp/ 的临时物；评审模式下 100% 纯只读，严禁修改任何文件`
 2. 执行 `python3 scripts/build.py` 重建 `seats/orca/`（禁止手改 `seats/**`）。
 
-- [ ] **Step 4: Run build check and targeted tests to verify they pass**
+- [x] **Step 4: Run build check and targeted tests to verify they pass**
 
 Run: `python3 scripts/build.py --check && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_isolation_and_harnesses test_build test_readme -v`
 Expected: `check 通过：产物与 src/ 完全同步`；全部测试 PASS（0 failures）；退出码 0。
