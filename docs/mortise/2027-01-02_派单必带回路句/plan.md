@@ -44,7 +44,7 @@
 - Consumes: `ROLE_IDS`（`tests/_shared.py`）、`MORTISE_ROOT`、磁盘产物 `seats/orca/<rid>/.agents/skills/using-mortise/SKILL.md` 及外围三文件。
 - Produces: `IsolationAndHarnessIntegrationTests.test_coordinator_charter_alone_carries_decision_request_discipline`——锁定统筹官章程含 `("只有业主答得了的问题", "随回件", "不在派工会话里问")` 且不含 `("自己能答、能裁的照旧", "选型、口径、拍板")`，其余八份章程与 `manifest.json`、`README.md`、`role-roster.md` 均不含三探针词（不锁整句）。Task 2 改写后的统筹官章程须满足本契约。
 
-- [ ] **Step 1: 原地改写 `tests/test_isolation_and_harnesses.py:558-574`**
+- [x] **Step 1: 原地改写 `tests/test_isolation_and_harnesses.py:558-574`**
 
 ```python
     def test_coordinator_charter_alone_carries_decision_request_discipline(self):
@@ -72,7 +72,7 @@
                 self.assertNotIn(kw, text, f"{stray.name} 不应含 {kw}")
 ```
 
-- [ ] **Step 2: 运行验证并确认失败（红）**
+- [x] **Step 2: 运行验证并确认失败（红）**
 
 Run:
 ```bash
