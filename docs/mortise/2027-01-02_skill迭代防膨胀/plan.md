@@ -54,7 +54,7 @@
 - Consumes: `docs/mortise/2027-01-02_skill迭代防膨胀/spec.md`「改动契约 → 1. `src/skills/writing-skills/SKILL.md`」
 - Produces: 含四步正面配方、收口自检与跨领域最小 Before/After 示范的 `SKILL.md` 权威落点（第 280 行起）与简短勾选索引（供 Task 2/3 引用与 Task 3 对照验证）
 
-- [ ] **Step 1: 按 spec 契约改写 `SKILL.md` 两处目标段（具体行文可先在 `/tmp` 微测收敛）**
+- [x] **Step 1: 按 spec 契约改写 `SKILL.md` 两处目标段（具体行文可先在 `/tmp` 微测收敛）**
 
   仅改第 280–286 行与第 365–371 行（保留节标题 `### REFACTOR：堵住漏洞` 供包内指向）：
   - **第 280–286 行（唯一权威落点）**：
@@ -63,12 +63,12 @@
     - 附**一组最小 Before/After 示范**：必须取材自与 `baseline_scenario` **无关的领域**（如发版前检查/测试、数据库迁移等），完整展示「原稿（主规则 + 可被覆盖的旧句）+ 含具体事件原话的新借口 → 改后（仅改写 1 句承载规则并抽象成通用条件、删被覆盖旧句、无新增条目、不带任何原话片段）」，保持短小不膨胀主线。
   - **第 365–371 行（`**REFACTOR 阶段——堵住漏洞：**`）**：保持简短勾选索引（不复述长规则或示范），同步体现四步配方与收口自检（`新增规则条目 = 0`、`同一规则全篇只出现 1 处`）。
 
-- [ ] **Step 2: 执行构建同步与全套自动化校验**
+- [x] **Step 2: 执行构建同步与全套自动化校验**
 
   Run: `cd '/home/z/orca/workspaces/mortise/2027-01-02_skill迭代防膨胀' && python3 scripts/build.py && bash tests/run-all.sh`
   Expected: 退出码 `0`；末尾打印 `ALL GREEN: build --check 零漂移，Python 与 Bash 全部套件通过，退出码 0。`
 
-- [ ] **Step 3: 核验非目标段字节不变、示范零过拟合与仅改 `SKILL.md` 两副本（Review Focus #1）**
+- [x] **Step 3: 核验非目标段字节不变、示范零过拟合与仅改 `SKILL.md` 两副本（Review Focus #1）**
 
   Run:
   ```bash
