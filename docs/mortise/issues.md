@@ -1,4 +1,4 @@
-- 水位：BUG-020
+- 水位：BUG-023
 
 ## BUG-001 src/harness 平台词守卫缺「岗位包」而模板存量正文恰含该词——规格与守卫口径差
 
@@ -211,3 +211,59 @@
 - 修法：可加 is_dir() 判定；统筹官裁定维持搁置（计划简报为权威、真实流程输入不可达、加判定偏离计划），终审复核裁定成立维持搁置
 - 核验：审计官终审沙盒微实验：chmod 普通文件得 0755；非目录父节点下 seats/orca 的 exists()/is_symlink() 均 False；rename 抛 NotADirectoryError [Errno 20] → main 捕 OSError exit 1；新旧实现同点同异常同退出码（Task 3 审查次要发现同源）
 - 需求引用：[2027-01-02_权限体检口径修正](docs/mortise/2027-01-02_权限体检口径修正/README.md)
+
+## BUG-021 writing-skills 参考 testing-skills.md:11「对方」无先行词，指代不明
+
+- 定级：次要
+- 定级依据：单处代词歧义，上下文仍可推知步骤目标，无功能或产物影响，不影响守卫与测试，不阻断合入
+- 类型：体验
+- 端：技能文档
+- 位置：
+  - src/skills/writing-skills/references/testing-skills.md:11
+- 现象与机制：
+  1. 技能编写师按 testing-skills.md 做有无指引对照试验时，读到「记下具体的失败与对方当时的说法」
+  2. 「对方」此前未引入：无先行词说明它指被测执行者、任务提出者还是使用者，读者需猜测
+  3. 猜错所指会弱化「记下当时的说法」这条要求；无运行时表现
+- 影响面：仅技能编写师读参考时的措辞清晰度；不影响守卫、验收判据与运行产物
+- 修法：把「对方」换成明确角色词（如「执行任务的一方」），或改成「记下具体的失败与当时的说法」
+- 核验：读 src/skills/writing-skills/references/testing-skills.md:1-33 全文；包内无「代理/模型/执行者」等先行词；Task 1 审查次要-1 与终审次要 2 均核实；全量套件退出 0
+- 需求引用：[2027-01-02_writing-skills重写为思路与契约](docs/mortise/2027-01-02_writing-skills重写为思路与契约/README.md)
+
+## BUG-022 writing-skills 重写计划 plan.md 五处仍写会导入失败的 unittest 命令
+
+- 定级：次要
+- 定级依据：仅影响需求计划文档的命令可复现性，不改任何代码、技能、构建或产物行为；实际执行与验收已按台账裁定改用 discover/run-all 全绿，不阻断合入
+- 类型：卫生
+- 端：文档
+- 位置：
+  - docs/mortise/2027-01-02_writing-skills重写为思路与契约/plan.md:129
+  - docs/mortise/2027-01-02_writing-skills重写为思路与契约/plan.md:180
+  - docs/mortise/2027-01-02_writing-skills重写为思路与契约/plan.md:189
+  - docs/mortise/2027-01-02_writing-skills重写为思路与契约/plan.md:196
+  - docs/mortise/2027-01-02_writing-skills重写为思路与契约/plan.md:206
+- 现象与机制：
+  1. 按 plan.md 所写，在仓库根运行 python3 -B -m unittest tests.test_<名> -v
+  2. tests/ 无 __init__.py 且测试用 from _shared import 引兄弟模块，导入即报 ModuleNotFoundError: No module named '_shared'
+  3. 后续照计划复现命令的执行者或审查者会拿到失败命令；实际执行已按统筹官预检裁定改用 python3 -B -m unittest discover -s tests -p 'test_<名>.py'，但计划正文未同步
+- 影响面：仅 docs 计划文档的命令可复现性；不影响任何代码、技能、构建与测试产物
+- 修法：把 plan.md 五处命令改为 python3 -B -m unittest discover -s tests -p 'test_<名>.py' -v（与台账裁定一致）
+- 核验：只读执行 python3 -B -m unittest tests.test_specialist_skills -v 退出 1、ModuleNotFoundError: No module named '_shared'；discover 形式退出 0、Ran 7 tests OK；grep -n unittest plan.md 命中 :129,:180,:189,:196,:206；终审次要 1 已核实
+- 需求引用：[2027-01-02_writing-skills重写为思路与契约](docs/mortise/2027-01-02_writing-skills重写为思路与契约/README.md)
+
+## BUG-023 writing-skills 标题负向断言只认 ATX，Setext 标题可绕过
+
+- 定级：次要
+- 定级依据：当前包经独立命令核验合规、全仓技能均用 ATX 标题，触发依赖罕见 Markdown 写法，属测试加固机会，不阻断合入
+- 类型：测试
+- 端：测试
+- 位置：
+  - tests/test_specialist_skills.py:316
+  - tests/test_specialist_skills.py:320-322
+- 现象与机制：
+  1. 新测试的标题负向断言用正则 (?m)^#+\s+.*(?:借口|危险信号) 扫 writing-skills 全部文件
+  2. 该正则只识别 # 式 ATX 标题；Setext 标题（正文下一行 ===/---）不会被识别
+  3. references/ 另有 assertNotIn 兜底，但 SKILL.md 内非标题处若再出现「借口/危险信号」不会触发该断言，未来误改可能全绿漏过
+- 影响面：测试守卫覆盖缺口；现有包经验收 4 命令核实全包「借口|危险信号」恰 1 处（SKILL.md:13），无当下影响
+- 修法：把标题断言扩到 Setext 形态，或对 SKILL.md 补「借口|危险信号」全包出现次数恰 1 的断言
+- 核验：读 tests/test_specialist_skills.py:314-322；grep -rnE '借口|危险信号' src/skills/writing-skills 恰 1 行命中 SKILL.md:13；全量套件退出 0；终审次要 3 已核实
+- 需求引用：[2027-01-02_writing-skills重写为思路与契约](docs/mortise/2027-01-02_writing-skills重写为思路与契约/README.md)
