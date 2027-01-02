@@ -488,6 +488,69 @@ class LedgersAndBoardTests(unittest.TestCase):
         self.assertEqual(out.returncode, 1, out.stderr)
         self.assert_cjk_stderr(out)
 
+    def test_requirement_track_init_creates_self_ignoring_tmp_and_rename_preserves_it(self):
+        self.git("config", "core.quotepath", "false")
+        out = self.run_track("init", "2027-01-02_临时夹验证")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        folder, rid = out.stdout.strip().split("\t")
+        req_dir = self.repo / "docs/mortise" / folder
+        tmp_dir = req_dir / "tmp"
+        gi = tmp_dir / ".gitignore"
+        self.assertTrue(tmp_dir.is_dir())
+        self.assertEqual(gi.read_bytes(), b"*\n!/.gitignore\n")
+
+        # 写普通文件、隐藏文件与多层嵌套子目录临时物
+        (tmp_dir / "note.txt").write_text("scratch\n", encoding="utf-8")
+        (tmp_dir / ".hidden").write_text("h\n", encoding="utf-8")
+        nested = tmp_dir / "sub/deep"
+        nested.mkdir(parents=True)
+        (nested / "shot.png").write_bytes(b"\x89PNG")
+
+        expected = sorted([
+            f"docs/mortise/{folder}/README.md",
+            f"docs/mortise/{folder}/tmp/.gitignore",
+        ])
+        self.git("add", f"docs/mortise/{folder}")
+        self.assertEqual(
+            sorted(self.git("diff", "--cached", "--name-only").splitlines()),
+            expected,
+        )
+        self.git("reset")
+        self.git("add", "-A")
+        self.assertEqual(
+            sorted(self.git("diff", "--cached", "--name-only").splitlines()),
+            expected,
+        )
+        self.git("commit", "-m", "init with self-ignoring tmp")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+        # 带着被忽略临时物执行 git mv 改名：临时夹忽略文件随夹迁移，临时物仍不被跟踪
+        out = self.run_track(rid, "改名:更名临时夹")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        new_folder = "2027-01-02_更名临时夹"
+        new_dir = self.repo / "docs/mortise" / new_folder
+        self.assertEqual((new_dir / "tmp/.gitignore").read_bytes(), b"*\n!/.gitignore\n")
+        self.assertTrue((new_dir / "tmp/sub/deep/shot.png").is_file())
+        self.git("add", "-A")
+        tracked = sorted(self.git("ls-files").splitlines())
+        self.assertEqual(
+            tracked,
+            sorted([
+                f"docs/mortise/{new_folder}/README.md",
+                f"docs/mortise/{new_folder}/tmp/.gitignore",
+            ]),
+        )
+
+        if os.geteuid() != 0:
+            mortise = self.repo / "docs/mortise"
+            mortise.chmod(0o555)
+            try:
+                out = self.run_track("init", "2027-01-02_不可写验证")
+                self.assertNotEqual(out.returncode, 0)
+                self.assert_cjk_stderr(out)
+            finally:
+                mortise.chmod(0o755)
+
     # ---------- issue-track ----------
 
     def test_issue_track_high_water_mark_add_resolve_and_validation(self):

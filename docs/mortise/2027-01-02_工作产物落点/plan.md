@@ -73,7 +73,7 @@
   - `using-mortise.md.tmpl` 节标题 `## 工作产物落点`（含 `assets/`、`tmp/`、`tmp/.gitignore`、`*`、`!/.gitignore`）——Task 4 渲染进 9 份章程并断言。
   - `requirement-track init <YYYY-MM-DD_需求名>` 新建 `docs/mortise/<夹名>/tmp/` 及 `tmp/.gitignore`（字节恰为 `b"*\n!/.gitignore\n"`）。
 
-- [ ] **Step 1: Write the failing test in `tests/test_ledgers_and_board.py`**
+- [x] **Step 1: Write the failing test in `tests/test_ledgers_and_board.py`**
 
 在 `LedgersAndBoardTests` 中新增方法 `test_requirement_track_init_creates_self_ignoring_tmp_and_rename_preserves_it`：
 
@@ -133,12 +133,12 @@ def test_requirement_track_init_creates_self_ignoring_tmp_and_rename_preserves_i
 
 同时在同方法末尾补非 root 不可写断言（`if os.geteuid() != 0:` 下将 `docs/mortise` 临时设为 `0o555` 后验证 `init` 非零退出且含中文 stderr，finally 还原 `0o755`）。
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_ledgers_and_board.LedgersAndBoardTests.test_requirement_track_init_creates_self_ignoring_tmp_and_rename_preserves_it -v`
 Expected: FAIL（`AssertionError: False is not true`，`tmp/` 尚未创建）。
 
-- [ ] **Step 3: Implement charter rule, `requirement-track` `cmd_init`, and wording alignments**
+- [x] **Step 3: Implement charter rule, `requirement-track` `cmd_init`, and wording alignments**
 
 1. `src/harness/using-mortise.md.tmpl`：在 `## 流程优先铁律` 节末、`## 向其他岗位派活` 之前插入（共 4 行含空行）：
 
@@ -158,7 +158,7 @@ Expected: FAIL（`AssertionError: False is not true`，`tmp/` 尚未创建）。
 4. `src/skills/designing-ux/SKILL.md:120`：原地删去 `；不把任何工作用脚本或临时文件落进调用方仓库`。
 5. `src/skills/tracking-issues/SKILL.md:104`：将 `payload 文件用完即弃（放临时目录，别留在账本旁）。` 原地改写为 `payload 文件用完即弃，落点从章程（不留在账本旁）。`。
 
-- [ ] **Step 4: Run verification and confirm it passes**
+- [x] **Step 4: Run verification and confirm it passes**
 
 Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_ledgers_and_board test_skill_wording test_specialist_skills -v && test "$(grep -rlF '!/.gitignore' src/ | sort | paste -sd,)" = "src/harness/using-mortise.md.tmpl,src/skills/tracking-requirements/scripts/requirement-track" && ! grep -rnE '/tmp/mortise|桌面/canvas' src/`
 Expected: 全部单元测试 OK（0 failures）；`!/.gitignore` 精确命中上述两文件；`/tmp/mortise|桌面/canvas` 零命中；退出码 0。
