@@ -63,9 +63,6 @@ EXPECTED_FILES = tuple(
         "reviewing-changes/SKILL.md",
         "auditing-changes/SKILL.md",
         "writing-skills/SKILL.md",
-        "writing-skills/references/anthropic-best-practices.md",
-        "writing-skills/references/bulletproofing.md",
-        "writing-skills/references/persuasion-principles.md",
         "writing-skills/references/discovery.md",
         "writing-skills/references/flowcharts.md",
         "writing-skills/references/graphviz-conventions.dot",
@@ -298,20 +295,31 @@ class SpecialistSkillTests(unittest.TestCase):
 
     # ---------- spec §6.2.15：writing-skills ----------
 
-    def test_writing_skills_excludes_render_graphs_and_claude_md_testing(self):
+    def test_writing_skills_contract_and_clean_references(self):
+        """writing-skills 正文含「内容契约」两条与「先看没它时会怎样」（只锁句子在场，
+        不锁条数），全包无 TDD 术语、无「借口/危险信号」标题节、无已删旧参考引用，
+        并保留 render-graphs / CLAUDE_MD_TESTING / ../using- 洁净断言。
+        """
         text = self._skill_text("writing-skills")
-        # 四类技能的验证方法与 RED-GREEN-REFACTOR 骨架
-        for kind in ("纪律型", "技巧型", "模式型", "参考型"):
-            self.assertIn(kind, text)
-        for phase in ("RED", "GREEN", "REFACTOR"):
-            self.assertIn(phase, text)
-        # 压力测试方法论沉淀在 testing-skills.md，且为中性表述
-        self.assertIn("references/testing-skills.md", text)
-        testing = self._module_file_text("writing-skills/references/testing-skills.md")
-        self.assertIn("临时子会话", testing)
-        self.assertIn("无指引对照", testing)
-        self.assertIn("压力", testing)
-        # 物理不存在 render-graphs* 与 CLAUDE_MD_TESTING.md，正文亦无引用
+        for needle in (
+            "## 内容契约",
+            "用最简短的语言写约束与产出的形状。",
+            "场景、示例、反例、借口表、危险信号清单，任务明确要求才写；要求了只写要求的那一种。",
+            "## 先看没它时会怎样，再写",
+            "references/testing-skills.md",
+            "references/discovery.md",
+            "references/flowcharts.md",
+        ):
+            self.assertIn(needle, text, f"writing-skills/SKILL.md 缺少关键句: {needle}")
+        for rel in (r for r in EXPECTED_FILES if r.startswith("writing-skills/")):
+            body = self._module_file_text(rel)
+            self.assertNotRegex(body, r"(?m)^#+\s+.*(?:借口|危险信号)", rel)
+            self.assertNotRegex(
+                body, r"(?<![A-Za-z0-9_])(?:RED|GREEN|REFACTOR|TDD)(?![A-Za-z0-9_])", rel
+            )
+            if rel.startswith("writing-skills/references/"):
+                for forbidden in ("压力", "借口", "危险信号"):
+                    self.assertNotIn(forbidden, body, rel)
         for folder in SPECIALIST_SKILLS:
             for path in (SKILLS / folder).rglob("*"):
                 self.assertFalse(
@@ -321,12 +329,12 @@ class SpecialistSkillTests(unittest.TestCase):
         for rel in EXPECTED_FILES:
             body = self._module_file_text(rel)
             self.assertNotIn("CLAUDE_MD_TESTING", body, rel)
-        flowcharts = self._module_file_text("writing-skills/references/flowcharts.md")
-        self.assertNotIn("render-graphs", flowcharts)
-        # 相对路径指路上级技能目录的死链已去除
-        for rel in EXPECTED_FILES:
-            body = self._module_file_text(rel)
             self.assertNotIn("../using-", body, rel)
+            for gone in ("anthropic-best-practices", "bulletproofing", "persuasion-principles"):
+                self.assertNotIn(gone, body, rel)
+        self.assertNotIn(
+            "render-graphs", self._module_file_text("writing-skills/references/flowcharts.md")
+        )
 
     def test_designing_ux_enforces_three_entries_required_slots_and_safety_guards(self):
         text = self._skill_text("designing-ux")

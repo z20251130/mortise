@@ -124,12 +124,12 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
 - Consumes: Task 1 落盘的 `src/skills/writing-skills/` 5 份文件。
 - Produces: 更新后的 `EXPECTED_FILES`（`writing-skills` 5 项）与 `SpecialistSkillTests.test_writing_skills_contract_and_clean_references`（只锁句子在场不锁条数）；`src/roles.json`、`README.md` 对齐 `spec.md:105-106`；`seats/**` 与 `src/` 零漂移——Task 3 全量验收消费。
 
-- [ ] **Step 1: 跑既有 `tests/test_specialist_skills.py` 验证旧锚点变红**
+- [x] **Step 1: 跑既有 `tests/test_specialist_skills.py` 验证旧锚点变红**
 
   Run: `python3 -B -m unittest tests.test_specialist_skills -v`
   Expected: FAIL（`EXPECTED_FILES` 缺已删三文件，且旧测试命中已删除的旧术语）。
 
-- [ ] **Step 2: 更新 `tests/test_specialist_skills.py` 两处锚点并验证变绿**
+- [x] **Step 2: 更新 `tests/test_specialist_skills.py` 两处锚点并验证变绿**
 
   1. `:65-72` `EXPECTED_FILES` 删 `anthropic-best-practices.md`、`bulletproofing.md`、`persuasion-principles.md` 三行，保留其余 5 项。
   2. `:301-329` 改名并替换为：
@@ -180,7 +180,7 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
   Run: `python3 -B -m unittest tests.test_specialist_skills -v`
   Expected: OK。
 
-- [ ] **Step 3: 更新 `src/roles.json:126-127` 并验证 `test_readme` 变红**
+- [x] **Step 3: 更新 `src/roles.json:126-127` 并验证 `test_readme` 变红**
 
   将 `skill-writer` 的 `description`、`positioning` 逐字替换为 `spec.md:105-106`（`boundaries`/`skills` 不动）：
   - `description`: `编写或重构 SKILL.md：先看无指引时模型怎么做，没问题不写；只用最简短的语言沉淀思路与契约，场景与示例按任务要求才写。`
@@ -189,19 +189,19 @@ Expected: 退出 0，打印 `OK: all 5 files pass guards`。
   Run: `python3 -B -m unittest tests.test_readme -v`
   Expected: FAIL（`skill-writer` 职责行与新 `description` 不一致）。
 
-- [ ] **Step 4: 同步 `README.md:16` 并验证 `test_readme` 变绿**
+- [x] **Step 4: 同步 `README.md:16` 并验证 `test_readme` 变绿**
 
   仅将 `README.md:16`「九个角色速查」表技能编写师一行「职责」列改为新 `description`（负责内容表 `:63` 与其余文字不动）。
 
   Run: `python3 -B -m unittest tests.test_readme -v`
   Expected: OK。
 
-- [ ] **Step 5: 重建 `seats/**` 并验证零漂移**
+- [x] **Step 5: 重建 `seats/**` 并验证零漂移**
 
   Run: `python3 scripts/build.py && python3 scripts/build.py --check`
   Expected: 退出 0，stdout 含「构建完成：9 个岗位包」「check 通过：产物与 src/ 完全同步」。
 
-- [ ] **Step 6: 跑相关测试套件确认全部通过**
+- [x] **Step 6: 跑相关测试套件确认全部通过**
 
   Run: `python3 -B -m unittest tests.test_specialist_skills tests.test_readme tests.test_skill_wording tests.test_isolation_and_harnesses -v`
   Expected: 退出 0，OK（0 失败、0 错误）。
