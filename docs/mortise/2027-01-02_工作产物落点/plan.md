@@ -333,12 +333,12 @@ Expected: `check 通过：产物与 src/ 完全同步`；全部测试 PASS（0 f
 - Consumes: Task 1–4 全部工作区未提交产物。
 - Produces: 验收判据 1–7 的新鲜终端证据（全绿退出码与 `git diff --stat` 清单）。
 
-- [ ] **Step 1: Run full suite (`run-all.sh`) and inspect acceptance checks 1–6**
+- [x] **Step 1: Run full suite (`run-all.sh`) and inspect acceptance checks 1–6**
 
 Run: `bash tests/run-all.sh && test "$(grep -rlF '!/.gitignore' src/ | sort | paste -sd,)" = "src/harness/using-mortise.md.tmpl,src/skills/tracking-requirements/scripts/requirement-track" && ! grep -rnE '/tmp/mortise|桌面/canvas' src/ && ls -d seats/orca/{coordinator,analyst,architect,ux-designer}/.agents/skills/excalidraw-canvas/{SKILL.md,scripts/lib.py,references/editor.md} && test -z "$(ls -d seats/orca/{developer,debugger,reviewer,auditor,skill-writer}/.agents/skills/excalidraw-canvas 2>/dev/null || true)"`
 Expected: 退出码 0；stdout 含 `ALL GREEN`（验收 1：`build --check` 与 `test_build` 的 `standalone` 断言全过；验收 2：`ALL GREEN`；验收 4：`test_ledgers_and_board` 建档忽略与改名全过；验收 6：`test_excalidraw_canvas` 全过）；`!/.gitignore` 精确命中两文件且 `/tmp/mortise|桌面/canvas` 零命中（验收 3）；4 个配岗各含 3 个文件且其余 5 岗无 `excalidraw-canvas/`（验收 5）。
 
-- [ ] **Step 2: Run acceptance check 7 (`git status` & `git diff --stat`) and verify scope**
+- [x] **Step 2: Run acceptance check 7 (`git status` & `git diff --stat`) and verify scope**
 
 Run: `git status --short && git diff --stat`
 Expected: 全部新增与修改文件严格落在「文件结构」表与 `seats/orca/` 内；无 `scripts/`、`README.md`、`src/bot-charters.json`、`viewing-ledger-board`、`orchestrating-plans`、其余 5 岗或 `spec.md` 改动；无 `__pycache__` 或临时残留文件；保持未提交态交付。
